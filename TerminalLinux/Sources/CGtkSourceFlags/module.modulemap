@@ -1,0 +1,7 @@
+// Carries GtkSourceView's pkg-config flags and nothing else. The headers
+// themselves are part of `CGtk` (see its shim-source.h); a target that
+// imports `CGtk` depends on this one so the compiler is told where they are.
+module CGtkSourceFlags [system] {
+    header "empty.h"
+    export *
+}

@@ -1,0 +1,11 @@
+// GTK 4, libadwaita, Pango/Cairo, fontconfig, and GL through libepoxy.
+// pkg-config on `libadwaita-1` brings GTK's and Pango's flags; epoxy is only a
+// private requirement of GTK and fontconfig only Pango's, so both are linked
+// here by name. GtkSourceView's flags come from `CGtkSourceFlags`; see
+// shim-source.h.
+module CGtk [system] {
+    header "shim.h"
+    link "epoxy"
+    link "fontconfig"
+    export *
+}

@@ -1,0 +1,3504 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ The save may still be finishing on the host; Terminal checks before it saves this file again." : {
+      "comment" : "Save error for a file on a remote host when the save was cut off and may still be running there. The placeholder is the connection's own reason, a sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ The save may still be finishing on the host; Terminal checks before it saves this file again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 保存はまだホスト上で続いている可能性があります。Terminal はこのファイルを次に保存する前に確認します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 保存可能仍在主机上进行；Terminal 会在再次保存此文件之前先进行检查。"
+          }
+        }
+      }
+    },
+    "%@ has already exited." : {
+      "comment" : "Toast when the Info panel was asked to end a process that is gone. Placeholder: the process name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has already exited."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ はすでに終了しています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 已退出。"
+          }
+        }
+      }
+    },
+    "%@ is not a folder, so Terminal did not replace or remove it." : {
+      "comment" : "`terminal +agent skill --force` finding a link or file where the skill folder goes. Placeholder: the path.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not a folder, so Terminal did not replace or remove it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ はフォルダではないため、Terminal は置き換えも削除もしませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 不是文件夹，因此 Terminal 未替换或删除它。"
+          }
+        }
+      }
+    },
+    "%@ is not managed by Terminal, so it was left as it is." : {
+      "comment" : "Shown in Settings → Agents when a file Terminal would write already exists and is the user's. Placeholder: the file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not managed by Terminal, so it was left as it is."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ は Terminal の管理外のため、そのままにしました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 不由 Terminal 管理，因此保持原样。"
+          }
+        }
+      }
+    },
+    "%@ is not running as you, so Terminal left it alone." : {
+      "comment" : "Toast when the Info panel refuses to signal another user's or a set-user-ID process. Placeholder: the process name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not running as you, so Terminal left it alone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ は現在のユーザで実行されていないため、Terminal は何もしませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 不是以你的身份运行的，因此 Terminal 未对其进行操作。"
+          }
+        }
+      }
+    },
+    "%@ leads outside your home folder, so Terminal did not change it." : {
+      "comment" : "Shown in Settings → Agents when an agent's configuration folder is a link to somewhere outside the home folder. Placeholder: the folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ leads outside your home folder, so Terminal did not change it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ はホームフォルダの外を指しているため、Terminal は変更しませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 指向主文件夹之外，因此 Terminal 未更改它。"
+          }
+        }
+      }
+    },
+    "%@. The file’s previous contents are saved in %@." : {
+      "comment" : "Save error when an in-place save failed and the original could not be put back. The first placeholder is the reason, the second a file path.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. The file’s previous contents are saved in %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@。ファイルの以前の内容は %@ に保存されています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@。文件之前的内容已保存在 %@ 中。"
+          }
+        }
+      }
+    },
+    "%lld lines added, %lld lines removed" : {
+      "comment" : "Accessibility description of a Compare panel row's line counts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@added@, %#@removed@"
+          },
+          "substitutions" : {
+            "added" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg line added"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg lines added"
+                    }
+                  }
+                }
+              }
+            },
+            "removed" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg line removed"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg lines removed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 行追加、%lld 行削除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加了 %lld 行，删除了 %lld 行"
+          }
+        }
+      }
+    },
+    "%lld more characters are not shown. They are included too." : {
+      "comment" : "Under a clipboard preview cut short; the placeholder is the number of characters left out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more character is not shown. It is included too."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more characters are not shown. They are included too."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ほかに %lld 文字が表示されていません。これらも含まれます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另有 %lld 个字符未显示，它们也会包含在内。"
+          }
+        }
+      }
+    },
+    "%lld panes" : {
+      "comment" : "Tab tooltip line of a tab split into several panes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pane"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld panes"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 個のペイン"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 个窗格"
+          }
+        }
+      }
+    },
+    "(no commit subject)" : {
+      "comment" : "Blame hover for a line whose commit has an empty subject.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(no commit subject)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "（コミットの件名なし）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "（无提交标题）"
+          }
+        }
+      }
+    },
+    "A revision cannot begin with “-”." : {
+      "comment" : "Error when a typed comparison target starts with a dash.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A revision cannot begin with “-”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リビジョンを「-」で始めることはできません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "版本不能以“-”开头。"
+          }
+        }
+      }
+    },
+    "A revision cannot contain control characters." : {
+      "comment" : "Error when a typed comparison target holds a control character such as a line break.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A revision cannot contain control characters."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リビジョンに制御文字を含めることはできません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "版本不能包含控制字符。"
+          }
+        }
+      }
+    },
+    "Another save of this file is still running on the host. If none is, remove the folder %@ there, then save again." : {
+      "comment" : "Save error for a file on a remote host while another save of it holds its lock. The placeholder is the lock folder's path on that host.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another save of this file is still running on the host. If none is, remove the folder %@ there, then save again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルの別の保存がまだホスト上で実行中です。実行中のものがない場合は、ホスト上のフォルダ %@ を削除してから、もう一度保存してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件的另一次保存仍在主机上运行。如果并没有，请删除主机上的文件夹 %@，然后再次保存。"
+          }
+        }
+      }
+    },
+    "Branch, tag, SHA, or HEAD~2" : {
+      "comment" : "Placeholder of the Compare panel's target search field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branch, tag, SHA, or HEAD~2"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブランチ、タグ、SHA、または HEAD~2"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "分支、标签、SHA 或 HEAD~2"
+          }
+        }
+      }
+    },
+    "CHANGED FILES" : {
+      "comment" : "Compare panel section header.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CHANGED FILES"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更されたファイル"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已更改的文件"
+          }
+        }
+      }
+    },
+    "Change what the working tree is compared against" : {
+      "comment" : "Tooltip of the Compare panel's target button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change what the working tree is compared against"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業ツリーの比較対象を変更"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更改工作树的比较目标"
+          }
+        }
+      }
+    },
+    "Choose Target…" : {
+      "comment" : "Compare panel button that opens the target picker.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Target…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較対象を選択…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "选择比较目标…"
+          }
+        }
+      }
+    },
+    "Clear Comparison Target" : {
+      "comment" : "Compare panel button that drops the comparison target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Comparison Target"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較対象をクリア"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "清除比较目标"
+          }
+        }
+      }
+    },
+    "Codex is set up on this computer, but Terminal could not find the `codex` command in your login shell’s PATH, so its Codex hooks were not changed." : {
+      "comment" : "Shown in Settings → Agents when Codex's config folder exists but its command cannot be found.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex is set up on this computer, but Terminal could not find the `codex` command in your login shell’s PATH, so its Codex hooks were not changed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このコンピュータには Codex が設定されていますが、ログインシェルの PATH に `codex` コマンドが見つからなかったため、Terminal の Codex フックは変更されていません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台电脑上已设置 Codex，但 Terminal 在登录 shell 的 PATH 中找不到 `codex` 命令，因此未更改 Terminal 的 Codex 钩子。"
+          }
+        }
+      }
+    },
+    "Comma-separated globs, e.g. *.swift, terminal/, **/*Test*" : {
+      "comment" : "Tooltip of the Compare panel's include and exclude fields.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comma-separated globs, e.g. *.swift, terminal/, **/*Test*"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カンマ区切りの glob（例: *.swift, terminal/, **/*Test*）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以逗号分隔的 glob，例如 *.swift, terminal/, **/*Test*"
+          }
+        }
+      }
+    },
+    "Command Palette" : {
+      "comment" : "Accessible name of the command palette and its result list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command Palette"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コマンドパレット"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "命令面板"
+          }
+        }
+      }
+    },
+    "Compare" : {
+      "comment" : "Right sidebar tab that compares the working tree against a branch or commit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比较"
+          }
+        }
+      }
+    },
+    "Compare against a branch or commit to see every file that differs — and keep editing while you read." : {
+      "comment" : "Compare panel text before a target is chosen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare against a branch or commit to see every file that differs — and keep editing while you read."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブランチやコミットと比較すると、異なるファイルをすべて確認できます。確認しながら編集を続けることもできます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "与分支或提交进行比较，即可查看所有不同的文件——阅读时还可以继续编辑。"
+          }
+        }
+      }
+    },
+    "Compare with “%@”" : {
+      "comment" : "Target picker row that compares against whatever was typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with “%@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「%@」と比較"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "与“%@”比较"
+          }
+        }
+      }
+    },
+    "Comparing…" : {
+      "comment" : "Compare panel while the first comparison runs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparing…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在比较…"
+          }
+        }
+      }
+    },
+    "Comparison Targets" : {
+      "comment" : "Accessibility label of the Compare panel's list of branches and commits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparison Targets"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較対象の一覧"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比较目标列表"
+          }
+        }
+      }
+    },
+    "Deleted from your working tree" : {
+      "comment" : "Shown over the working-tree column of a comparison whose file was deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted from your working tree"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業ツリーから削除されています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已从工作树中删除"
+          }
+        }
+      }
+    },
+    "Discard your changes to “%@” and restore it from %@?" : {
+      "comment" : "Revert confirmation for a file that exists at the comparison target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard your changes to “%@” and restore it from %@?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「%@」への変更を破棄して、%@ から復元しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要丢弃对“%@”的更改并从 %@ 恢复它吗？"
+          }
+        }
+      }
+    },
+    "Filter Branches" : {
+      "comment" : "Placeholder of the field that narrows the Git panel's branch list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter Branches"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブランチを絞り込む"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "筛选分支"
+          }
+        }
+      }
+    },
+    "Filter Compared Files" : {
+      "comment" : "Compare panel button that shows the filter fields.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter Compared Files"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較結果のファイルを絞り込み"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "筛选比较结果中的文件"
+          }
+        }
+      }
+    },
+    "If you quit now, your projects, tabs and panes will not be restored next time, and every terminal ends. %@" : {
+      "comment" : "Detail of the prompt when quitting could not save the layout; the argument is the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you quit now, your projects, tabs and panes will not be restored next time, and every terminal ends. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今終了すると、次回プロジェクト、タブ、ペインは復元されず、すべてのターミナルが終了します。%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果现在退出，下次将不会恢复你的项目、标签页和窗格，并且所有终端都会结束。%@"
+          }
+        }
+      }
+    },
+    "Keep My Changes" : {
+      "comment" : "Bar button keeping unsaved edits over a change made on disk.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep My Changes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自分の変更を残す"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留我的更改"
+          }
+        }
+      }
+    },
+    "Keep Working" : {
+      "comment" : "Button that cancels quitting after the session could not be saved.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Working"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業を続ける"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "继续工作"
+          }
+        }
+      }
+    },
+    "Left in place: %@" : {
+      "comment" : "`terminal +agent skill --force`: what it found in the skill folder that is not Terminal's and did not touch. Placeholder: a comma-separated list of names.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left in place: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "そのまま残した項目: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留在原处：%@"
+          }
+        }
+      }
+    },
+    "Long lines: highlighting and wrapping are off for this file." : {
+      "comment" : "Bar above a file whose very long lines would make highlighting too slow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Long lines: highlighting and wrapping are off for this file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "長い行: このファイルではハイライトと折り返しをオフにしています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "行过长：此文件已关闭高亮和换行。"
+          }
+        }
+      }
+    },
+    "Main Menu" : {
+      "comment" : "Accessible label and tooltip of the header bar's menu button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main Menu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メインメニュー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "主菜单"
+          }
+        }
+      }
+    },
+    "Match Case" : {
+      "comment" : "Search option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match Case"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "大文字と小文字を区別"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "区分大小写"
+          }
+        }
+      }
+    },
+    "Match Whole Word" : {
+      "comment" : "Search option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match Whole Word"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "単語単位で一致"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全字匹配"
+          }
+        }
+      }
+    },
+    "More processes are running than are listed." : {
+      "comment" : "Info panel note under the process list when it stopped at its limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More processes are running than are listed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一覧にあるより多くのプロセスが実行中です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在运行的进程比列出的更多。"
+          }
+        }
+      }
+    },
+    "Move “%@” to the Trash? It does not exist at %@." : {
+      "comment" : "Revert confirmation for a file the comparison target does not have.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move “%@” to the Trash? It does not exist at %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「%@」をゴミ箱に移動しますか？%@ には存在しません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要将“%@”移到废纸篓吗？它在 %@ 中不存在。"
+          }
+        }
+      }
+    },
+    "Next Change" : {
+      "comment" : "Button that scrolls a comparison to the change below.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Change"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次の変更"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "下一个更改"
+          }
+        }
+      }
+    },
+    "No branch or commit matches" : {
+      "comment" : "Compare panel target picker with nothing matching the search.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No branch or commit matches"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一致するブランチまたはコミットはありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有匹配的分支或提交"
+          }
+        }
+      }
+    },
+    "No compared files match the filter" : {
+      "comment" : "Compare panel when the filter hides every file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No compared files match the filter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "フィルタに一致する比較結果のファイルはありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有与筛选条件匹配的比较结果文件"
+          }
+        }
+      }
+    },
+    "Not available on Linux yet; Terminal uses its default theme instead." : {
+      "comment" : "Settings note under a colour theme the Linux app cannot draw yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available on Linux yet; Terminal uses its default theme instead."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Linux ではまだ利用できません。代わりに Terminal のデフォルトテーマを使います。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Linux 上暂不可用；Terminal 会改用默认主题。"
+          }
+        }
+      }
+    },
+    "Not committed yet" : {
+      "comment" : "Blame hover for a line that is not in any commit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not committed yet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未コミット"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚未提交"
+          }
+        }
+      }
+    },
+    "Not every connection on this machine was read, so some ports may be missing." : {
+      "comment" : "Info panel note under the port list when the system's TCP tables were too long to read whole, or could not be read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not every connection on this machine was read, so some ports may be missing."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このマシンのすべての接続を読み取れなかったため、一部のポートが表示されていない可能性があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未能读取本机的所有连接，因此可能缺少部分端口。"
+          }
+        }
+      }
+    },
+    "Not every descriptor was read, so some ports may be missing." : {
+      "comment" : "Info panel note under the port list when it stopped at its limit of descriptors.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not every descriptor was read, so some ports may be missing."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのディスクリプタを読み取れなかったため、一部のポートが表示されていない可能性があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未能读取所有描述符，因此可能缺少部分端口。"
+          }
+        }
+      }
+    },
+    "Not in %@" : {
+      "comment" : "Shown over the target column when the file does not exist there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ にはありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不在 %@ 中"
+          }
+        }
+      }
+    },
+    "Open Comparison" : {
+      "comment" : "Compare panel row menu item.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Comparison"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較を開く"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开比较"
+          }
+        }
+      }
+    },
+    "Open Link in New Pane" : {
+      "comment" : "Browser pane context menu item on a link. The macOS catalog has this key with no translations yet; this entry answers until it has them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Link in New Pane"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リンクを新規ペインで開く"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在新窗格中打开链接"
+          }
+        }
+      }
+    },
+    "Open Link in New Tab" : {
+      "comment" : "Browser pane context menu item on a link. The macOS catalog has this key with no translations yet; this entry answers until it has them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Link in New Tab"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リンクを新規タブで開く"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在新标签页中打开链接"
+          }
+        }
+      }
+    },
+    "Open Link in New Window" : {
+      "comment" : "Browser pane context menu item on a link. The macOS catalog has this key with no translations yet; this entry answers until it has them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Link in New Window"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リンクを新規ウインドウで開く"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在新窗口中打开链接"
+          }
+        }
+      }
+    },
+    "Open a Git repository to compare against a branch or commit." : {
+      "comment" : "Compare panel placeholder outside a Git repository.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a Git repository to compare against a branch or commit."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブランチやコミットと比較するには、Git リポジトリを開いてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请打开一个 Git 仓库，以便与分支或提交进行比较。"
+          }
+        }
+      }
+    },
+    "Open a terminal to browse its files." : {
+      "comment" : "Files panel when no project or terminal is open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a terminal to browse its files."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ターミナルを開くと、そのファイルを参照できます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开一个终端即可浏览其文件。"
+          }
+        }
+      }
+    },
+    "Panels" : {
+      "comment" : "Accessibility label of the row of buttons that switches the right sidebar's panel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panels"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パネル"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "面板"
+          }
+        }
+      }
+    },
+    "Previous Change" : {
+      "comment" : "Button that scrolls a comparison to the change above.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Change"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前の変更"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上一个更改"
+          }
+        }
+      }
+    },
+    "Previous Tab in Switcher" : {
+      "comment" : "Command title in the main menu and the command palette.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Tab in Switcher"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タブスイッチャー: 前のタブ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "标签页切换器：上一个标签页"
+          }
+        }
+      }
+    },
+    "Previous contents kept by an interrupted save: %@ on the host. Compare them with this file, then remove that copy to save in place again." : {
+      "comment" : "Bar above a file on a remote host when a copy left by an interrupted save is still beside it. The placeholder is a path on that host.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous contents kept by an interrupted save: %@ on the host. Compare them with this file, then remove that copy to save in place again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "中断された保存で残った以前の内容: ホスト上の %@。このファイルと比較してから、そのコピーを削除すると、再びそのまま上書き保存できます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "中断的保存留下了之前的内容：主机上的 %@。请将其与此文件比较，然后删除该副本，即可再次原位保存。"
+          }
+        }
+      }
+    },
+    "Project %lld" : {
+      "comment" : "Command title in the main menu and the command palette.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロジェクト%lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "项目 %lld"
+          }
+        }
+      }
+    },
+    "Quit Anyway" : {
+      "comment" : "Button that quits although the session could not be saved.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Anyway"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "それでも終了"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仍然退出"
+          }
+        }
+      }
+    },
+    "Quit Terminal" : {
+      "comment" : "Command title in the main menu and the command palette.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Terminal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal を終了"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "退出 Terminal"
+          }
+        }
+      }
+    },
+    "Refresh Comparison" : {
+      "comment" : "Compare panel button that re-reads the comparison.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh Comparison"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較を更新"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "刷新比较"
+          }
+        }
+      }
+    },
+    "Refreshing the comparison" : {
+      "comment" : "Accessibility label of the Compare panel's progress indicator.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refreshing the comparison"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較を更新中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在刷新比较"
+          }
+        }
+      }
+    },
+    "Refusing the automation socket %@: another user’s process is listening on it. Open a new terminal and try again." : {
+      "comment" : "Error of the `terminal` command when the process behind the automation socket belongs to another user. The placeholder is the socket's path.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refusing the automation socket %@: another user’s process is listening on it. Open a new terminal and try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動化ソケット %@ を拒否しました: 別のユーザのプロセスが待ち受けています。新しいターミナルを開いて、もう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已拒绝自动化套接字 %@：另一个用户的进程正在监听它。请打开新的终端后重试。"
+          }
+        }
+      }
+    },
+    "Refusing the automation socket %@: its folder is not private to you, so it may not be Terminal’s. Open a new terminal and try again." : {
+      "comment" : "Error of the `terminal` command when the automation socket's folder could be another user's. The placeholder is the socket's path.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refusing the automation socket %@: its folder is not private to you, so it may not be Terminal’s. Open a new terminal and try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動化ソケット %@ を拒否しました: そのフォルダはあなた専用ではないため、Terminal のものではない可能性があります。新しいターミナルを開いて、もう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已拒绝自动化套接字 %@：其所在文件夹并非你专用，因此它可能不属于 Terminal。请打开新的终端后重试。"
+          }
+        }
+      }
+    },
+    "Regular Expression" : {
+      "comment" : "Editor find bar option: the query is a regular expression.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regular Expression"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正規表現"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正则表达式"
+          }
+        }
+      }
+    },
+    "Replace" : {
+      "comment" : "Placeholder of the editor's replace field, and its button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "置換"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "替换"
+          }
+        }
+      }
+    },
+    "Replace All" : {
+      "comment" : "Editor find bar button replacing every match.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace All"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべて置換"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全部替换"
+          }
+        }
+      }
+    },
+    "Resize Right Sidebar" : {
+      "comment" : "Accessibility label of the strip at the right sidebar's edge that changes its width.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resize Right Sidebar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "右サイドバーのサイズを変更"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "调整右侧边栏大小"
+          }
+        }
+      }
+    },
+    "Restore from Target" : {
+      "comment" : "Button that restores a file from the comparison target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from Target"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較対象から復元"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "从比较目标恢复"
+          }
+        }
+      }
+    },
+    "Reveal" : {
+      "comment" : "Info panel button that shows a directory in the desktop's file manager.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示"
+          }
+        }
+      }
+    },
+    "Reveal Repository in File Manager" : {
+      "comment" : "Git panel menu item that shows the repository in the desktop's file manager.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal Repository in File Manager"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リポジトリをファイルマネージャで表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在文件管理器中显示仓库"
+          }
+        }
+      }
+    },
+    "Reveal in File Manager" : {
+      "comment" : "File tree item and header button that shows the file in the desktop's file manager.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal in File Manager"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルマネージャで表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在文件管理器中显示"
+          }
+        }
+      }
+    },
+    "Revert to Comparison Target" : {
+      "comment" : "Tooltip of a Compare panel row's revert button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revert to Comparison Target"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較対象に戻す"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "还原为比较目标"
+          }
+        }
+      }
+    },
+    "Revert to Comparison Target…" : {
+      "comment" : "Compare panel row menu item.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revert to Comparison Target…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較対象に戻す…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "还原为比较目标…"
+          }
+        }
+      }
+    },
+    "Revert to comparison target" : {
+      "comment" : "Accessibility label of a Compare panel row's revert button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revert to comparison target"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較対象に戻す"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "还原为比较目标"
+          }
+        }
+      }
+    },
+    "Reverting a file" : {
+      "comment" : "Accessibility label of the Compare panel's progress indicator while a revert runs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverting a file"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを元に戻しています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在还原文件"
+          }
+        }
+      }
+    },
+    "Saving…" : {
+      "comment" : "Bar above a file on a remote host while a save is on its way.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在保存…"
+          }
+        }
+      }
+    },
+    "Search compared files" : {
+      "comment" : "Placeholder of the Compare panel's content search.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search compared files"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較結果のファイルを検索"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索比较结果中的文件"
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "comment" : "Title of the settings window.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "设置"
+          }
+        }
+      }
+    },
+    "Several Terminal instances accept automation (%@). Set TERMINAL_AUTOMATION_PID to choose one." : {
+      "comment" : "Error of the `terminal` command run outside Terminal when more than one Terminal is running. The placeholder is a list of process IDs; keep TERMINAL_AUTOMATION_PID as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Several Terminal instances accept automation (%@). Set TERMINAL_AUTOMATION_PID to choose one."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動化を受け付ける Terminal が複数あります（%@）。TERMINAL_AUTOMATION_PID を設定して 1 つを選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有多个 Terminal 实例接受自动化（%@）。请设置 TERMINAL_AUTOMATION_PID 来选择其中一个。"
+          }
+        }
+      }
+    },
+    "Show Replace" : {
+      "comment" : "Editor find bar toggle showing the replace field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Replace"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "置換を表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示替换"
+          }
+        }
+      }
+    },
+    "Stop Dialogs from This Page" : {
+      "comment" : "Button on a web page's alert, confirm or prompt that answers every further one from the same site without showing it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Dialogs from This Page"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このページのダイアログを今後表示しない"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不再显示此页面的对话框"
+          }
+        }
+      }
+    },
+    "Terminal could not check that %@ is still running: %@" : {
+      "comment" : "Toast when the check that a process still runs, before signalling it, failed. Placeholders: the process name, the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal could not check that %@ is still running: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal は %@ がまだ実行中か確認できませんでした: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal 无法确认 %@ 是否仍在运行：%@"
+          }
+        }
+      }
+    },
+    "Terminal could not get hold of %@ to signal it: %@" : {
+      "comment" : "Toast when opening a process handle (pidfd) for a signal failed. Placeholders: the process name, the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal could not get hold of %@ to signal it: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal は %@ にシグナルを送るためにプロセスを捕捉できませんでした: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal 无法获取 %@ 以向其发送信号：%@"
+          }
+        }
+      }
+    },
+    "Terminal could not signal %@: %@" : {
+      "comment" : "Toast when sending a signal failed. Placeholders: the process name, the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal could not signal %@: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal は %@ にシグナルを送れませんでした: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal 无法向 %@ 发送信号：%@"
+          }
+        }
+      }
+    },
+    "Terminal is no longer connected to %@. Connect to it in a terminal to see the comparison." : {
+      "comment" : "Shown in a comparison of a file on a remote host after the terminal left ssh or the connection dropped. The placeholder is a hostname.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal is no longer connected to %@. Connect to it in a terminal to see the comparison."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal は %@ との接続が切れました。ターミナルで接続すると比較を確認できます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal 已不再连接到 %@。请在终端中连接该主机以查看比较结果。"
+          }
+        }
+      }
+    },
+    "Terminal is no longer connected to %@. Connect to it in a terminal to work on this file." : {
+      "comment" : "Bar or placeholder for a file on a remote host after the terminal left ssh or the connection dropped. The placeholder is a hostname.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal is no longer connected to %@. Connect to it in a terminal to work on this file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal は %@ との接続が切れました。ターミナルで接続すると、このファイルで作業できます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal 已不再连接到 %@。请在终端中连接该主机以处理此文件。"
+          }
+        }
+      }
+    },
+    "Terminal was stopped with unsaved changes. Copies were kept in %@." : {
+      "comment" : "Toast at launch when a quit by signal saved copies of unsaved documents; the placeholder is their folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal was stopped with unsaved changes. Copies were kept in %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal は未保存の変更があるまま停止されました。コピーを %@ に保管しました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal 在有未保存更改时被停止。副本已保留在 %@ 中。"
+          }
+        }
+      }
+    },
+    "Terminal’s agent integration files are missing from this installation." : {
+      "comment" : "Shown in Settings → Agents when the app's integration files cannot be found.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal’s agent integration files are missing from this installation."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このインストールには Terminal のエージェント連携ファイルがありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此安装中缺少 Terminal 的代理集成文件。"
+          }
+        }
+      }
+    },
+    "The comparison target changed while the confirmation was open, so nothing was reverted." : {
+      "comment" : "Compare panel error when the target moved while a revert was being confirmed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The comparison target changed while the confirmation was open, so nothing was reverted."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認中に比較対象が変更されたため、何も元に戻していません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "确认期间比较目标已更改，因此未还原任何内容。"
+          }
+        }
+      }
+    },
+    "The file’s path became a folder on the remote host while saving. The new contents are in %@." : {
+      "comment" : "Save error for a file on a remote host when a folder appeared at its path at the last moment and the new contents were moved inside it. The placeholder is a path on that host.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file’s path became a folder on the remote host while saving. The new contents are in %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存中に、リモートホスト上でファイルのパスがフォルダになりました。新しい内容は %@ にあります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存期间，该文件的路径在远程主机上变成了文件夹。新内容位于 %@。"
+          }
+        }
+      }
+    },
+    "The include or exclude pattern took too long to match, so it was not applied." : {
+      "comment" : "Compare panel message when a glob runs out of time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The include or exclude pattern took too long to match, so it was not applied."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "含める／除外するパターンの照合に時間がかかりすぎたため、適用しませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "包含或排除模式的匹配耗时过长，因此未应用。"
+          }
+        }
+      }
+    },
+    "The last session could not be restored, and will not be saved over this time." : {
+      "comment" : "Toast when the saved session is unreadable and could not be moved aside.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last session could not be restored, and will not be saved over this time."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前回のセッションを復元できませんでした。今回はそのセッションを上書き保存しません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法恢复上次的会话，本次也不会覆盖保存它。"
+          }
+        }
+      }
+    },
+    "The last session could not be restored. It was kept at %@." : {
+      "comment" : "Toast when the saved session is unreadable; the argument is where the file was moved.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last session could not be restored. It was kept at %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前回のセッションを復元できませんでした。%@ に保管しました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法恢复上次的会话。它已保留在 %@。"
+          }
+        }
+      }
+    },
+    "The last session had nothing this version can show. It was kept at %@." : {
+      "comment" : "Toast when the saved session holds nothing restorable; the argument is where the file was moved.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last session had nothing this version can show. It was kept at %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前回のセッションには、このバージョンで表示できるものがありませんでした。%@ に保管しました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次的会话中没有此版本可以显示的内容。它已保留在 %@。"
+          }
+        }
+      }
+    },
+    "The option “%@” needs a number of seconds from 0 to %lld." : {
+      "comment" : "Error when a command-line flag that takes seconds has a missing or invalid value; the arguments are the flag and the largest number allowed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The option “%@” needs a number of seconds from 0 to %lld."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オプション「%@」には 0 から %lld までの秒数が必要です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "选项“%@”需要一个 0 到 %lld 之间的秒数。"
+          }
+        }
+      }
+    },
+    "The remote host couldn’t finish creating the file, and something else changed it meanwhile, so Terminal left it at %@." : {
+      "comment" : "Save error for a new file on a remote host whose write failed part-way and which another program touched before it could be removed. The placeholder is a path on that host.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The remote host couldn’t finish creating the file, and something else changed it meanwhile, so Terminal left it at %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートホストでファイルの作成を完了できず、その間にほかのプログラムが変更したため、Terminal は %@ に残しました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "远程主机未能完成创建该文件，且期间有其他程序更改了它，因此 Terminal 将其保留在 %@。"
+          }
+        }
+      }
+    },
+    "The remote host couldn’t finish writing the file. Its previous contents are saved on the host in %@." : {
+      "comment" : "Save error for a file on a remote host when an in-place write failed part-way and the original could not be put back. The placeholder is a path on that host.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The remote host couldn’t finish writing the file. Its previous contents are saved on the host in %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートホストでファイルの書き込みを完了できませんでした。以前の内容はホスト上の %@ に保存されています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "远程主机未能完成写入该文件。其之前的内容已保存在主机上的 %@ 中。"
+          }
+        }
+      }
+    },
+    "The remote host couldn’t write the file." : {
+      "comment" : "Save error for a file on a remote host when the host could not write it and gave no reason of its own.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The remote host couldn’t write the file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートホストでファイルを書き込めませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "远程主机无法写入该文件。"
+          }
+        }
+      }
+    },
+    "The search took too long and was stopped. Try a simpler expression." : {
+      "comment" : "Compare panel message when a content search runs out of time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The search took too long and was stopped. Try a simpler expression."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索に時間がかかりすぎたため、停止しました。より単純な式をお試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索耗时过长，已停止。请尝试更简单的表达式。"
+          }
+        }
+      }
+    },
+    "The session could not be saved" : {
+      "comment" : "Title of the prompt shown when quitting could not save the projects, tabs and panes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session could not be saved"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "セッションを保存できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法保存会话"
+          }
+        }
+      }
+    },
+    "The shell could not start" : {
+      "comment" : "Title shown in place of a terminal whose shell failed to launch.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shell could not start"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シェルを起動できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Shell 无法启动"
+          }
+        }
+      }
+    },
+    "The skill at %@ has local changes. Re-run with --force to replace it." : {
+      "comment" : "`terminal +agent skill install` refusing a skill folder the user changed. Placeholder: the folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The skill at %@ has local changes. Re-run with --force to replace it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ のスキルにはローカルの変更があります。置き換えるには --force を付けて再実行してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 处的技能有本地更改。请使用 --force 重新运行以替换它。"
+          }
+        }
+      }
+    },
+    "The skill at %@ is not safely managed by Terminal. Re-run with --force to remove it." : {
+      "comment" : "`terminal +agent skill uninstall` refusing a skill folder that is not Terminal's as it stands. Placeholder: the folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The skill at %@ is not safely managed by Terminal. Re-run with --force to remove it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ のスキルは Terminal が安全に管理しているものではありません。削除するには --force を付けて再実行してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 处的技能不受 Terminal 安全管理。请使用 --force 重新运行以删除它。"
+          }
+        }
+      }
+    },
+    "The website’s certificate is not trusted, so the connection is not private." : {
+      "comment" : "Browser pane error for a page whose TLS certificate failed verification. There is no way past it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The website’s certificate is not trusted, so the connection is not private."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web サイトの証明書が信頼されていないため、この接続ではプライバシーが保護されません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "该网站的证书不受信任，因此此连接不是私密连接。"
+          }
+        }
+      }
+    },
+    "The window closed, but the session could not be saved, so the window may come back if Terminal stops before the next save. %@" : {
+      "comment" : "Toast when closing one of several windows could not save the session without it; the argument is the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window closed, but the session could not be saved, so the window may come back if Terminal stops before the next save. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ウインドウは閉じましたが、セッションを保存できませんでした。次の保存より前に Terminal が停止すると、このウインドウが戻ってくることがあります。%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "窗口已关闭，但无法保存会话；如果 Terminal 在下次保存前停止，该窗口可能会重新出现。%@"
+          }
+        }
+      }
+    },
+    "There is no terminal to run cd in." : {
+      "comment" : "Toast when cd Here finds the followed terminal closed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no terminal to run cd in."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "cd を実行するターミナルがありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有可运行 cd 的终端。"
+          }
+        }
+      }
+    },
+    "This `terminal` belongs to a different Terminal build than the one running this shell." : {
+      "comment" : "Error of the `terminal` command when the shell it runs in was opened by another build of Terminal. Keep `terminal` as it is: it is the command's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This `terminal` belongs to a different Terminal build than the one running this shell."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この `terminal` は、このシェルを実行している Terminal とは別のビルドのものです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 `terminal` 属于与运行此 Shell 的 Terminal 不同的构建版本。"
+          }
+        }
+      }
+    },
+    "This file can’t be shown here, and Terminal’s browser doesn’t download files." : {
+      "comment" : "Browser pane notice after a page served a file instead of a page, or started a download.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file can’t be shown here, and Terminal’s browser doesn’t download files."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルはここに表示できません。Terminal のブラウザはファイルをダウンロードしません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件无法在这里显示，且 Terminal 的浏览器不会下载文件。"
+          }
+        }
+      }
+    },
+    "This file changed on disk. You have unsaved changes." : {
+      "comment" : "Bar shown when a file with unsaved edits was changed by another program.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file changed on disk. You have unsaved changes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルはディスク上で変更されました。未保存の変更があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件已在磁盘上被更改。你有未保存的更改。"
+          }
+        }
+      }
+    },
+    "This file has %lld hard links, so saving it changes the file under every one of those names, even outside the folder it was opened from. Choose Overwrite to save it anyway." : {
+      "comment" : "Bar shown before the first save of a file that has several hard links. The placeholder is how many names the file has.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file has %lld hard links, so saving it changes the file under every one of those names, even outside the folder it was opened from. Choose Overwrite to save it anyway."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルには %lld 個のハードリンクがあるため、保存するとそのすべての名前でファイルが変更されます。開いたフォルダの外にある名前も含みます。それでも保存するには「上書き」を選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件有 %lld 个硬链接，因此保存会更改所有这些名称下的文件，包括打开它的文件夹之外的名称。若仍要保存，请选择“覆盖”。"
+          }
+        }
+      }
+    },
+    "This file is read-only." : {
+      "comment" : "Bar above a file the user cannot write.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file is read-only."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルは読み取り専用です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件为只读。"
+          }
+        }
+      }
+    },
+    "This file is too large to line up side by side. Both versions are shown in full, but matching lines are not levelled." : {
+      "comment" : "Bar above a comparison too large to align line by line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file is too large to line up side by side. Both versions are shown in full, but matching lines are not levelled."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルは大きすぎるため、左右に並べて揃えられません。両方のバージョンを全体表示しますが、対応する行の位置は揃いません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件过大，无法并排对齐。两个版本都会完整显示，但对应的行不会对齐。"
+          }
+        }
+      }
+    },
+    "This file now leads outside the folder it was opened from, so Terminal won’t read or save it." : {
+      "comment" : "Shown instead of a file, or as a save error, when the file or a folder above it was replaced by a link out of the folder the file was opened from.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file now leads outside the folder it was opened from, so Terminal won’t read or save it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルは現在、開いたときのフォルダの外を指しているため、Terminal は読み込みも保存もしません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件现在指向其打开时所在的文件夹之外，因此 Terminal 不会读取或保存它。"
+          }
+        }
+      }
+    },
+    "This file was deleted on disk since you opened it." : {
+      "comment" : "Save error when the file being saved was deleted by another program since it was opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file was deleted on disk since you opened it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルは開いたあとにディスク上で削除されました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件在你打开后已在磁盘上被删除。"
+          }
+        }
+      }
+    },
+    "This file was deleted on disk. You have unsaved changes." : {
+      "comment" : "Bar shown when a file with unsaved edits was deleted by another program.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file was deleted on disk. You have unsaved changes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルはディスク上で削除されました。未保存の変更があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件已在磁盘上被删除。你有未保存的更改。"
+          }
+        }
+      }
+    },
+    "This file was replaced after you chose it, so Terminal didn’t open it." : {
+      "comment" : "Shown instead of a file that another program replaced between the user choosing it and Terminal reading it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file was replaced after you chose it, so Terminal didn’t open it."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルは選択したあとに置き換えられたため、Terminal は開きませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此文件在你选择后被替换，因此 Terminal 未打开它。"
+          }
+        }
+      }
+    },
+    "This file was replaced by a link, or its link now leads somewhere else, since you opened it. Reload it to see what is there now." : {
+      "comment" : "Save error for a file on a remote host whose path became a symbolic link, or whose link was pointed elsewhere, after it was opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file was replaced by a link, or its link now leads somewhere else, since you opened it. Reload it to see what is there now."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルは開いたあとに、リンクに置き換えられたか、リンク先が変わりました。現在の内容を見るには再読み込みしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自你打开此文件后，它已被替换为链接，或其链接现在指向别处。请重新加载以查看现在的内容。"
+          }
+        }
+      }
+    },
+    "This panel is not available yet." : {
+      "comment" : "Shown in the right sidebar in place of a panel this build does not have.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This panel is not available yet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このパネルはまだ利用できません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此面板尚不可用。"
+          }
+        }
+      }
+    },
+    "This repository is on %@, which Terminal compares but does not change." : {
+      "comment" : "Compare panel note for a repository on another machine.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This repository is on %@, which Terminal compares but does not change."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このリポジトリは %@ にあります。Terminal は比較のみを行い、変更はしません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此仓库位于 %@。Terminal 只会比较它，不会更改它。"
+          }
+        }
+      }
+    },
+    "This terminal is connected to %@. The processes and ports below are on this machine." : {
+      "comment" : "Info panel note while the terminal is inside ssh. Placeholder: the host.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This terminal is connected to %@. The processes and ports below are on this machine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このターミナルは %@ に接続しています。以下のプロセスとポートはこのマシン上のものです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此终端已连接到 %@。下面的进程和端口位于本机。"
+          }
+        }
+      }
+    },
+    "Toggle Compare Panel" : {
+      "comment" : "Command title in the main menu and the command palette.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Compare Panel"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較パネルの表示を切り替え"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示/隐藏比较面板"
+          }
+        }
+      }
+    },
+    "Type changed" : {
+      "comment" : "Git file status.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type changed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "種類変更"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "类型已更改"
+          }
+        }
+      }
+    },
+    "Unknown option “%@”." : {
+      "comment" : "Error when the app is started with a flag it does not know; the argument is the flag.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown option “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不明なオプション「%@」です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未知选项“%@”。"
+          }
+        }
+      }
+    },
+    "Unsaved changes" : {
+      "comment" : "Accessibility label of the dot marking unsaved edits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved changes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未保存の変更"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未保存的更改"
+          }
+        }
+      }
+    },
+    "Use Regular Expression" : {
+      "comment" : "Search option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Regular Expression"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正規表現を使用"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用正则表达式"
+          }
+        }
+      }
+    },
+    "Web pages are not shown: WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS turns off the browser’s sandbox in Terminal’s environment." : {
+      "comment" : "Browser pane message when the environment disables WebKit's sandbox. Keep the variable name as is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web pages are not shown: WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS turns off the browser’s sandbox in Terminal’s environment."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web ページは表示されません: Terminal の環境で WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS がブラウザのサンドボックスをオフにしています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不显示网页：Terminal 的环境中设置了 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS，它会关闭浏览器的沙盒。"
+          }
+        }
+      }
+    },
+    "Whole Words" : {
+      "comment" : "Editor find bar option: matches must be whole words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole Words"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "単語単位"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全字匹配"
+          }
+        }
+      }
+    },
+    "Your projects, tabs and panes were saved, but the scrollback of some terminals was not, and they will come back empty. %@" : {
+      "comment" : "Detail of the prompt when quitting saved the layout but not the terminals' scrollback; the argument is the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your projects, tabs and panes were saved, but the scrollback of some terminals was not, and they will come back empty. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロジェクト、タブ、ペインは保存されましたが、一部のターミナルのスクロール履歴は保存されなかったため、空の状態で戻ります。%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的项目、标签页和窗格已保存，但部分终端的滚动历史未能保存，这些终端恢复时将为空。%@"
+          }
+        }
+      }
+    },
+    "Your settings could not be saved. The change applies until Terminal quits. %@" : {
+      "comment" : "Toast when a changed setting could not be written to the settings file; the argument is the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your settings could not be saved. The change applies until Terminal quits. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定を保存できませんでした。変更は Terminal を終了するまで有効です。%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法保存你的设置。此更改在 Terminal 退出前有效。%@"
+          }
+        }
+      }
+    },
+    "Your settings file could not be read, so a new one was written. The old one was kept at %@." : {
+      "comment" : "Toast when an unreadable settings file was moved aside on the first change; the argument is where it was moved.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your settings file could not be read, so a new one was written. The old one was kept at %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定ファイルを読み込めなかったため、新しいファイルを作成しました。古いファイルは %@ に保管しました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法读取你的设置文件，因此已写入新文件。旧文件已保留在 %@。"
+          }
+        }
+      }
+    },
+    "Your tree matches %@" : {
+      "comment" : "Compare panel when nothing differs from the target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your tree matches %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業ツリーは %@ と一致しています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的工作树与 %@ 一致"
+          }
+        }
+      }
+    },
+    "Your working tree — edit here and press Ctrl+S to save" : {
+      "comment" : "Compare header tooltip for the editable column.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your working tree — edit here and press Ctrl+S to save"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業ツリー — ここで編集し、Ctrl+S で保存"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的工作树 — 在此编辑，按 Ctrl+S 保存"
+          }
+        }
+      }
+    },
+    "exclude" : {
+      "comment" : "Placeholder of the Compare panel's exclude-globs field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "exclude"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "除外"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "排除"
+          }
+        }
+      }
+    },
+    "follows the branch tip" : {
+      "comment" : "Compare panel subtitle under a branch target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "follows the branch tip"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブランチの先端に追従"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "跟随分支顶端"
+          }
+        }
+      }
+    },
+    "include" : {
+      "comment" : "Placeholder of the Compare panel's include-globs field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "include"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "含める"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "包含"
+          }
+        }
+      }
+    },
+    "pinned to this commit" : {
+      "comment" : "Compare panel subtitle under a commit or revision target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pinned to this commit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このコミットに固定"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "固定到此提交"
+          }
+        }
+      }
+    },
+    "tag, SHA, or revision expression" : {
+      "comment" : "Detail under the target picker's typed-revision row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tag, SHA, or revision expression"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タグ、SHA、またはリビジョン式"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "标签、SHA 或版本表达式"
+          }
+        }
+      }
+    },
+    "“%@” can’t be typed into the terminal: its path contains a control character." : {
+      "comment" : "Toast when cd Here refuses a folder whose path holds a newline or another control character. The placeholder is the folder's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” can’t be typed into the terminal: its path contains a control character."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「%@」はターミナルに入力できません: パスに制御文字が含まれています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法将“%@”输入到终端：其路径包含控制字符。"
+          }
+        }
+      }
+    },
+    "“%@” is no longer a file inside the project, so it was not opened." : {
+      "comment" : "Toast when a file chosen in the command palette has been moved, removed or replaced by a link leading out of the project since it was listed. The placeholder is its path in the project.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is no longer a file inside the project, so it was not opened."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「%@」はもうプロジェクト内のファイルではないため、開きませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@”已不再是项目中的文件，因此未打开。"
+          }
+        }
+      }
+    },
+    "“%@” moved to another commit while the confirmation was open, so nothing was reverted." : {
+      "comment" : "Compare panel error when the branch being compared against moved to a new commit while a revert was being confirmed. The placeholder is the branch name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” moved to another commit while the confirmation was open, so nothing was reverted."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認中に「%@」が別のコミットに移動したため、何も元に戻していません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "确认期间“%@”已移到另一个提交，因此未还原任何内容。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

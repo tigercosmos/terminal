@@ -14,7 +14,8 @@ import { pathToFileURL } from 'node:url';
 //
 // The input checkout must be the pinned version below. Terminal vendors the SVGs
 // and generated lookup table, so building Terminal never downloads or generates
-// icon resources.
+// icon resources. Afterwards run scripts/derive-linux-file-icons.ts, which
+// derives the Linux app's table from the Swift file this writes.
 const upstreamVersion = '5.37.0';
 const upstreamCommit = '850c06c7fb7ea73d873a0ce2f966bbd20850946d';
 const upstreamRoot = resolve(process.argv[2] ?? '');

@@ -1,0 +1,8 @@
+// The Alacritty bridge's C ABI, read from where the bridge keeps it. Clang
+// resolves the path against this file's directory, so a copy is never needed
+// and the header Swift sees is always the one `src/lib.rs` is kept in step with.
+module CTerminalAlacritty [system] {
+    header "../../../Vendor/alacritty-bridge/include/terminal_alacritty.h"
+    link "terminal_alacritty"
+    export *
+}

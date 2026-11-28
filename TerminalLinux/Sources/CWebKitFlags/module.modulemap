@@ -1,0 +1,7 @@
+// Carries WebKitGTK 6.0's pkg-config flags and nothing else. The headers
+// themselves are part of `CGtk` (see its shim-webkit.h); a target that
+// imports `CGtk` depends on this one so the compiler is told where they are.
+module CWebKitFlags [system] {
+    header "empty.h"
+    export *
+}

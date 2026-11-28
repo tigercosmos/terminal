@@ -1,0 +1,6 @@
+// The two process-descriptor calls `HeldProcesses` makes, which glibc 2.35
+// does not wrap. Header only: nothing to link.
+module CProcessHandle [system] {
+    header "shim.h"
+    export *
+}
