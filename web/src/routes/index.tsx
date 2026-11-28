@@ -26,9 +26,10 @@ const BREW_COMMAND = ''
 
 // Shown only if the release can't be looked up; kept current so downloads still work.
 const FALLBACK: Release = {
-  version: '0.11.0',
+  version: '0.12.0',
   minSystem: '15.6',
-  dmg: `${GITHUB_URL}/releases/download/v0.11.0/terminal-0.11.0.dmg`,
+  dmg: `${GITHUB_URL}/releases/download/v0.12.0/terminal-0.12.0.dmg`,
+  deb: `${GITHUB_URL}/releases/download/v0.12.0/tigercosmos-terminal_0.12.0_amd64.deb`,
 }
 
 /**

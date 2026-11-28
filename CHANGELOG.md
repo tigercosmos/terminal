@@ -14,13 +14,33 @@ Write release notes for the final product users receive, not the development
 history. When a feature is still unreleased, fold its fixes and refinements into
 the original feature bullet instead of adding separate entries for them.
 
-## [unrelease]
+## [0.12.0]
 
+- Terminal now runs on Linux. A native GTK 4 build for Ubuntu 22.04 with X11
+  brings projects, tabs and splits, session restore, the Files, Git and
+  Compare panels with the side-by-side diff, the editor, the browser pane,
+  the command palette, the `terminal` command and agent badges. Install the
+  `.deb` attached to this release with `sudo apt install ./<file>.deb`, or
+  build it from source as the README describes. Wayland and other
+  distributions are untested
 - The Agents sidebar follows coding agents in SSH panes on Linux and macOS
   hosts with Python 3.8 or later, with a host name beside each agent. Remote
   Claude Code and Codex hooks install automatically and report activity and
-  subagents after the agent loads them and any required approval completes. Lost connections
-  show unknown status until Terminal can reach the host again.
+  subagents after the agent loads them and any required approval completes.
+  Lost connections show unknown status until Terminal can reach the host
+  again, and Settings → Agents can turn remote discovery off
+- Discarding in the Git panel acts on exactly what you reviewed. If a file
+  changes after the confirmation opens — an agent writes to it, or it is
+  staged — it is left alone and listed rather than discarded. Compare's
+  revert likewise does nothing if the comparison target moved while it
+  asked. File names in the discard confirmation show any invisible or
+  right-to-left control characters, so a name cannot disguise itself
+- A restored session reopens on the project, tab and pane you left, even
+  when a project or a pane could not be brought back; before, it could open
+  on a neighbour
+- The Git, Compare and Files panels no longer hold up the rest of the app
+  while several of them wait on Git at once, as restored diff tabs do at
+  launch. A count of one file now reads "1 file"
 
 ## [0.11.0]
 
