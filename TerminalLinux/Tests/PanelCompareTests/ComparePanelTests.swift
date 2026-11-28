@@ -382,9 +382,13 @@ struct ComparePanelTests {
         #expect(await waitUntil { !log.confirmations.isEmpty })
         #expect(log.confirmations.last?.title == "Move “\(name)” to the Trash? It does not exist at main.")
         #expect(log.confirmations.last?.confirmLabel == "Move to Trash")
-        #expect(await waitUntil { !repo.exists(name) })
-        // Into this test's own Trash, never the user's.
-        #expect(FileManager.default.fileExists(atPath: Sandbox.trash + "/" + name))
+        // Into this test's own Trash, never the user's. Waited for as one
+        // state: the trash moves the file under a private name in its own
+        // folder first, then into the Trash, so it leaves its name a moment
+        // before it arrives.
+        #expect(await waitUntil {
+            !repo.exists(name) && FileManager.default.fileExists(atPath: Sandbox.trash + "/" + name)
+        })
         panel.workspaceWillClose()
     }
 
