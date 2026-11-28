@@ -41,6 +41,25 @@ The underlying command, if you'd rather run it directly:
 xcodebuild -project terminal.xcodeproj -scheme terminal -configuration Debug -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 ```
 
+### Linux
+
+The Linux frontend is the SwiftPM package `TerminalLinux/`: one module per
+piece under `Sources`, joined by the host library `Sources/TerminalApp`. It
+shares `TerminalCore` and the Alacritty bridge with the Mac app. Install the
+libraries and toolchains that [README.md](README.md#linux-ubuntu-2204-x11)
+lists, then:
+
+```bash
+make                     # build the app and the terminal command (Debug)
+make run                 # build and launch it
+make linux-requirements  # check the toolchains and libraries against their floors
+```
+
+The floors and the tested versions are in a table at the top of the
+`Makefile`. Ubuntu 22.04 on X11 is the only tested platform. A change in
+`TerminalCore/` or `Vendor/alacritty-bridge` reaches the Mac app too, so it
+also needs a Mac build.
+
 ## Verifying a change
 
 A change is verified when the layer that covers it has run, and most changes
@@ -100,6 +119,30 @@ Logic that needs no window lives in the `TerminalCore` package and is covered
 by `make test-swift`. When a change belongs there, a test is the verification —
 and it keeps working after the next person changes something nearby, which
 driving the app by hand does not.
+
+### Verifying a change on Linux
+
+On Linux, `make test-swift` and `make test-rust` run as on macOS, and these
+targets cover the Linux app. Each one runs in throwaway `HOME` and XDG
+directories on a private D-Bus session, so no setting, key or keyring of yours
+is read or changed:
+
+| Target | What it runs |
+| --- | --- |
+| `make test-linux` | Every `TerminalLinux` test target in its own process, with no display, and the installer script's tests |
+| `make test-linux-display` | The same test targets on a private X display, then the end-to-end check's smoke steps |
+| `make test-linux-smoke` | Only the smoke steps: launch, typed input, splits, quit and restore, a second window |
+| `make e2e` | The whole end-to-end check (`Sources/terminal-linux-check`) on a private X display |
+| `make test-linux-install` | A Release build installed into a staged prefix, then started and driven there |
+
+The display targets use the Xvfb that `LINUX_TEST_DISPLAY=:N` names, or start
+their own with `xvfb-run`. They refuse `:0` and any display that is not your
+own Xvfb or Xephyr, so no window opens on your desktop. They need these
+packages: `xvfb`, `xauth`, `dbus`, `libgl1-mesa-dri`, `desktop-file-utils`,
+`x11-utils`, `openssh-client`, `python3`, `fonts-noto-cjk`,
+`fonts-noto-color-emoji`, `fonts-dejavu-core` and `librsvg2-common`. The ssh
+section of `make e2e` runs only when Python can import `asyncssh`; otherwise
+it is skipped rather than failed.
 
 ## Website
 

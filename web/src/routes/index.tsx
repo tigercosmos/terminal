@@ -142,6 +142,11 @@ const FEATURES: { group: string; rows: Row[] }[] = [
           'switching back to an open file keeps its undo history instead of rebuilding the editor, and a large one no longer stalls as you scroll',
       },
       {
+        name: 'A native Linux build',
+        detail:
+          'a second frontend in Swift on GTK 4 and libadwaita runs the same core and Alacritty bridge — projects, splits, files, Git, Compare, the editor, the browser pane and the terminal command — on Ubuntu 22.04 with X11, built from source',
+      },
+      {
         name: 'Hardened against untrusted input',
         detail:
           "a folder you open cannot make its own git config run commands, links that leave the browser ask first, and saved scrollback is yours to read alone",
@@ -376,6 +381,10 @@ const FAQ: { q: string; a: ReactNode }[] = [
         and there is no in-app updater.
       </>
     ),
+  },
+  {
+    q: 'Does it run on Linux?',
+    a: 'On Ubuntu 22.04 with X11, built from source. A second, native frontend in Swift on GTK 4 and libadwaita shares the Mac app\'s core and its Alacritty bridge, so projects, splits, the panels, the editor, the browser pane and the terminal command all work there. Other distributions and Wayland are untested, there is no Linux download, and Alacritty is the only backend. The README lists the packages to install; make run builds and starts it, and make install puts it under ~/.local without root.',
   },
   {
     q: 'What makes it "for AI-driven development"?',

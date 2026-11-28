@@ -8,7 +8,9 @@ a full diff and compare view, all one pane away from the shell that made them.
 
 Terminal is a fork of [Kero](https://kero.sh/). Download the latest `.dmg` from
 [Releases](https://github.com/tigercosmos/terminal/releases/latest) or build it
-from source; there is no `brew install` or tap for this fork.
+from source; there is no `brew install` or tap for this fork. A native Linux
+build for Ubuntu 22.04 on X11 is built from source only — see
+[Linux](#linux-ubuntu-2204-x11).
 
 **[tigercosmos.github.io/terminal](https://tigercosmos.github.io/terminal/)** —
 the full feature list, every keyboard shortcut, and the changelog.
@@ -92,6 +94,12 @@ What this fork adds on top of [Kero](https://github.com/egoist/kero):
   grid itself, so it can scroll between rows, which libghostty's fused emulator
   and renderer give a host no way to ask for. Switch backends in Settings →
   Terminal if you would rather have Ghostty's.
+- **A native Linux build** — a second frontend in `TerminalLinux/`, written in
+  Swift on GTK 4 and libadwaita, runs the same `TerminalCore` logic and
+  Alacritty bridge as the Mac app. It has projects and splits, the file tree,
+  Git, Compare and diffs, the editor, the browser pane, the `terminal` command
+  and agent badges. It targets Ubuntu 22.04 on X11 and is
+  built from source; Wayland and other distributions are untested.
 - **Hardened against untrusted input** — opening a folder no longer lets that
   repository's own Git configuration run commands on your machine. Terminal
   links that would leave your browser and launch an application ask first,
@@ -132,6 +140,37 @@ Alacritty backend's bridge. The built app itself runs on macOS 15.6 or later.
 `make install` puts a Release build in `/Applications`, and `make` on its own
 lists the rest. [CONTRIBUTING.md](CONTRIBUTING.md) covers the details,
 including how to point builds at a beta Xcode.
+
+### Linux (Ubuntu 22.04, X11)
+
+The Linux build is tested on Ubuntu 22.04 on X11 only. Other distributions and
+Wayland are untested, and there is no Linux release to download, so build it
+from source:
+
+1. Install the system libraries. WebKitGTK 6.0 comes from `jammy-updates`.
+
+   ```sh
+   sudo apt install build-essential pkg-config git libgtk-4-dev libadwaita-1-dev \
+     libgtksourceview-5-dev libwebkitgtk-6.0-dev libepoxy-dev
+   ```
+
+2. Install Swift 6.2 or later with [swiftly](https://www.swift.org/install/linux/)
+   and Rust 1.88 or later with [rustup](https://rustup.rs). The Makefile finds
+   both in their default per-user locations, so neither has to be on `PATH`.
+3. Build and launch the app:
+
+   ```sh
+   git clone --recurse-submodules https://github.com/tigercosmos/terminal.git
+   cd terminal
+   make run
+   ```
+
+`make install` puts a Release build under `~/.local` without root, with a
+desktop entry and the `terminal` command; pass `PREFIX=` for another directory.
+`make uninstall` removes only the files that the install recorded. Most app
+shortcuts are Ctrl+Shift with a letter, so plain Ctrl keys reach the shell; the
+app menu shows each one. Alt+D and Shift+Alt+D split right and down. Alacritty
+is the only terminal backend, and there is no updater.
 
 ## Contributing
 
