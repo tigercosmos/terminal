@@ -9,6 +9,7 @@ import Foundation
 ///
 ///     terminal-linux [directory…] [--quit-after seconds]
 ///     terminal-linux --install-desktop-entry [--dry-run] | --uninstall-desktop-entry
+///     terminal-linux --print-desktop-entry [--exec path] [--icon name]
 ///     terminal-linux --print-resources
 ///     terminal-linux --gapplication-service
 ///
@@ -34,6 +35,13 @@ package struct AppOptions {
     /// asks before it writes anything. A flag of that one only: alone, it is
     /// unknown.
     package var dryRun = false
+    /// Print the desktop entry, and exit (`DesktopEntry.printed`): what the
+    /// Debian package installs, written by no one but the package manager.
+    package var printDesktopEntry = false
+    /// With `--print-desktop-entry`: the program `Exec` names, and the icon
+    /// `Icon` names. Flags of that one only: alone, each is unknown.
+    package var desktopEntryExecutable: String?
+    package var desktopEntryIcon: String?
     /// Print where the app's files were found, and exit
     /// (`AppResources.printReport`).
     package var printResources = false
@@ -55,7 +63,7 @@ package struct AppOptions {
     package static let quitAfterRange: ClosedRange<Double> = 0...86_400
 
     /// Flags followed by a value, which is therefore not a directory.
-    private static let valueFlags: Set<String> = ["--quit-after"]
+    private static let valueFlags: Set<String> = ["--quit-after", "--exec", "--icon"]
 
     /// GApplication's options a session may pass, which go to it unchanged.
     static let toolkitOptions: Set<String> = ["--gapplication-service"]
@@ -72,6 +80,10 @@ package struct AppOptions {
                 case "--quit-after":
                     quitAfter = value.flatMap(Self.seconds)
                     if quitAfter == nil { invalidValues.append(argument) }
+                case "--exec", "--icon":
+                    // An empty value would name no program, or no icon.
+                    guard let value, !value.isEmpty else { invalidValues.append(argument); break }
+                    if argument == "--exec" { desktopEntryExecutable = value } else { desktopEntryIcon = value }
                 default: break
                 }
                 continue
@@ -79,6 +91,7 @@ package struct AppOptions {
             switch argument {
             case "--install-desktop-entry": installDesktopEntry = true
             case "--uninstall-desktop-entry": uninstallDesktopEntry = true
+            case "--print-desktop-entry": printDesktopEntry = true
             case "--dry-run": dryRun = true
             case "--print-resources": printResources = true
             case _ where Self.toolkitOptions.contains(argument): toolkitFlags.append(argument)
@@ -90,6 +103,10 @@ package struct AppOptions {
             }
         }
         if dryRun, !installDesktopEntry || uninstallDesktopEntry { unknownFlags.append("--dry-run") }
+        if !printDesktopEntry {
+            if desktopEntryExecutable != nil { unknownFlags.append("--exec") }
+            if desktopEntryIcon != nil { unknownFlags.append("--icon") }
+        }
     }
 
     /// The value a flag before `index` takes: the argument there, unless it
@@ -116,6 +133,7 @@ package struct AppOptions {
     /// no number of seconds.
     package var refusal: String? {
         if let flag = invalidValues.first {
+            guard flag == "--quit-after" else { return AppText.needsValue(flag) }
             return AppText.needsSeconds(flag, maximum: Int(Self.quitAfterRange.upperBound))
         }
         return unknownFlags.first.map(AppText.unknownOption)

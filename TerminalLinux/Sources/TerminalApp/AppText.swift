@@ -181,6 +181,15 @@ package enum AppText {
         )
     }
 
+    /// New on Linux: `--exec` or `--icon` with nothing after it, or an
+    /// empty value. The argument is the flag.
+    package static func needsValue(_ flag: String) -> String {
+        AppLocalization.string(
+            "The option “\(flag)” needs a value.",
+            comment: "Error when a command-line flag that takes a value, such as a path or a name, has none after it; the argument is the flag."
+        )
+    }
+
     // `--print-resources`' two samples, one under a key from each catalog —
     // the Git panel's commit button (the macOS catalog's) and a Compare
     // row's line counts (the Linux one's) — so its report shows the

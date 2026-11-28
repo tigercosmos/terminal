@@ -2419,6 +2419,30 @@
         }
       }
     },
+    "The option “%@” needs a value." : {
+      "comment" : "Error when a command-line flag that takes a value, such as a path or a name, has none after it; the argument is the flag.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The option “%@” needs a value."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オプション「%@」には値が必要です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "选项“%@”需要一个值。"
+          }
+        }
+      }
+    },
     "The remote host couldn’t finish creating the file, and something else changed it meanwhile, so Terminal left it at %@." : {
       "comment" : "Save error for a new file on a remote host whose write failed part-way and which another program touched before it could be removed. The placeholder is a path on that host.",
       "extractionState" : "manual",

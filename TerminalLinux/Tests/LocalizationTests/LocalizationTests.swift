@@ -683,7 +683,7 @@ struct LocalizationTests {
             AppText.tabNumber(2),
             AppText.framesPerSecond(60), AppText.windowClosedSessionNotSaved(reason: "disk full"),
             AppText.unknownOption("--shell-check"), AppText.needsSeconds("--quit-after", maximum: 86_400),
-            AppText.resourceSampleShared, AppText.resourceSampleLinux,
+            AppText.needsValue("--exec"), AppText.resourceSampleShared, AppText.resourceSampleLinux,
         ].forEach(add)
         PaneFocusDirection.allCases.map(AppText.direction).forEach(add)
         // The menus' command titles, through the app's lookup.

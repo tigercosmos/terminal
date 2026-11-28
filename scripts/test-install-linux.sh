@@ -229,6 +229,30 @@ check "the manifest lists the desktop entry the app wrote, with its checksum" \
 check "no temporary file is left" '[ -z "$(find "$prefix" -name ".terminal-install.*")" ]'
 check "the build's app checked the desktop entry before anything was written" \
     'grep -qx -- "--install-desktop-entry --dry-run" "$runs"'
+
+# `list` names what install copies, from the same list — the Debian package
+# is staged from it (scripts/build-deb.sh) — and changes nothing, runs no
+# app and takes no lock.
+tab=$(printf '\t')
+installed=$(listing "$home")
+: >"$runs"
+confined "$home" "$prefix" "$build"
+listed_status=0
+env -u XDG_DATA_HOME HOME="$home" TERMINAL_STAND_IN_RUNS="$runs" "$script" list "$prefix" "$build" \
+    >"$root/list" 2>>"$root/log" || listed_status=$?
+listed_files=$(awk -F "$tab" '$1 == "file" {print $4}' "$root/list" | sort)
+installed_files=$(find "$prefix/lib/terminal" "$share" -type f ! -name install-manifest | sort)
+unlike=$(awk -F "$tab" '$1 == "file"' "$root/list" | while IFS="$tab" read -r kind mode source destination; do
+    { cmp -s "$source" "$destination" && [ "$(stat -c %a "$destination")" = "$mode" ]; } || printf '%s ' "$destination"
+done)
+check "list names every file install wrote in PREFIX, and only those" \
+    '[ $listed_status -eq 0 ] && [ -n "$listed_files" ] && [ "$listed_files" = "$installed_files" ]'
+check "each with the source it was copied from and its mode${unlike:+ (not: $unlike)}" '[ -z "$unlike" ]'
+check "and the symlink, last" \
+    '[ "$(tail -n 1 "$root/list")" = "link${tab}../lib/terminal/terminal-cli${tab}$prefix/bin/terminal" ] \
+        && [ "$(grep -vc "^file$tab" "$root/list")" = 1 ]'
+check "list writes nothing and runs no app" '[ "$(listing "$home")" = "$installed" ] && [ ! -s "$runs" ]'
+
 : >"$runs"
 run uninstall "$prefix"
 check "uninstall runs the installed app, the one it wrote, to remove the desktop entry" \

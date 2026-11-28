@@ -170,4 +170,45 @@ struct DesktopEntryTests {
         #expect(AppOptions(["terminal-linux", "--dry-run"]).unknownFlags == ["--dry-run"])
         #expect(AppOptions(["terminal-linux", "--uninstall-desktop-entry", "--dry-run"]).unknownFlags == ["--dry-run"])
     }
+
+    /// `--print-desktop-entry`, which the Debian package's entry is made
+    /// with, prints what `--install-desktop-entry` writes — the catalogs'
+    /// translations, `MimeType`, `StartupWMClass` and a valid marker — for
+    /// the `Exec` and `Icon` given, and records no icons: the package's
+    /// are dpkg's, not this command's.
+    @Test func thePrintedEntryIsTheInstalledOneForThePackagesPaths() {
+        // The catalogs the test binary finds in the checkout, as the build's
+        // app does when scripts/build-deb.sh runs it.
+        let entry = DesktopEntry.printed(executable: "/usr/lib/terminal/terminal-linux", icon: AppPaths.applicationID)
+        #expect(entry == DesktopEntry.contents(
+            executable: "/usr/lib/terminal/terminal-linux", icon: AppPaths.applicationID,
+            translations: DesktopEntry.translations()
+        ))
+        let lines = entry.split(separator: "\n").map(String.init)
+        #expect(lines.contains("Exec=/usr/lib/terminal/terminal-linux %F"), "\(entry)")
+        #expect(lines.contains("Icon=\(AppPaths.applicationID)"), "\(entry)")
+        #expect(lines.contains("StartupWMClass=\(AppPaths.applicationID)") && lines.contains("MimeType=inode/directory;"))
+        #expect(lines.contains("GenericName[ja]=ターミナル"), "the catalogs' translations: \(entry)")
+        #expect(!lines.contains { $0.hasPrefix("X-Terminal-Icon-") }, "\(entry)")
+        #expect(DesktopEntry.isGenerated(entry))
+        // An icon name cannot add a key of its own.
+        let hostile = DesktopEntry.printed(executable: "/t", icon: "x\nExec=/bin/evil", catalogs: [])
+        #expect(hostile.split(separator: "\n").filter { $0.hasPrefix("Exec=") } == ["Exec=/t %F"], "\(hostile)")
+    }
+
+    /// Its `--exec` and `--icon` take a value, and belong to it alone.
+    @Test func theExecAndIconArePrintFlags() {
+        let options = AppOptions([
+            "terminal-linux", "--print-desktop-entry", "--exec", "/usr/lib/terminal/terminal-linux", "--icon", "name",
+        ])
+        #expect(options.printDesktopEntry && options.refusal == nil && options.directories.isEmpty)
+        #expect(options.desktopEntryExecutable == "/usr/lib/terminal/terminal-linux" && options.desktopEntryIcon == "name")
+        let plain = AppOptions(["terminal-linux", "--print-desktop-entry"])
+        #expect(plain.printDesktopEntry && plain.desktopEntryExecutable == nil && plain.refusal == nil)
+        #expect(AppOptions(["terminal-linux", "--exec", "/x", "--icon", "y"]).unknownFlags == ["--exec", "--icon"])
+        for missing in [["--exec"], ["--exec", "--icon", "y"], ["--icon", ""]] {
+            let refused = AppOptions(["terminal-linux", "--print-desktop-entry"] + missing)
+            #expect(refused.refusal == AppText.needsValue(missing[0]), "\(missing)")
+        }
+    }
 }

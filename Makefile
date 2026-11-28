@@ -104,10 +104,15 @@ endif
 LINUX_SWIFT_FLOOR := 6.4
 LINUX_RUST_FLOOR := 1.88
 LINUX_PKG_FLOORS := gtk4:4.6 libadwaita-1:1.1 gtksourceview-5:5.4 webkitgtk-6.0:2.40 glib-2.0:2.72 epoxy:1.5
+# The Ubuntu 22.04 package that ships each module's runtime library: the
+# Debian package (`make deb`) depends on each at least at the floor above.
+LINUX_DEB_PACKAGES := gtk4:libgtk-4-1 libadwaita-1:libadwaita-1-0 gtksourceview-5:libgtksourceview-5-0 \
+	webkitgtk-6.0:libwebkitgtk-6.0-4 glib-2.0:libglib2.0-0 epoxy:libepoxy0
+export LINUX_PKG_FLOORS LINUX_DEB_PACKAGES
 else
 .DEFAULT_GOAL := help
 endif
-.PHONY: help deps build build-release run install uninstall \
+.PHONY: help deps build build-release run install uninstall deb \
         test test-swift test-rust test-web e2e e2e-remote lint fmt fmt-check \
         bridge-linux linux-requirements test-linux test-linux-display test-linux-smoke test-linux-install \
         web web-build dist clean clean-derived prune-derived
@@ -194,7 +199,33 @@ install: build-release ## Build Release and install into PREFIX (~/.local)
 
 uninstall: ## Remove what make install put in PREFIX
 	scripts/install-linux.sh uninstall "$${TERMINAL_INSTALL_PREFIX:-$$HOME/.local}"
+
+# The same files as `make install`, under /usr, as a Debian package for
+# Ubuntu 22.04 that the release attaches beside the .dmg; see
+# scripts/build-deb.sh. Written into build/, or DEB_DIR, as
+# tigercosmos-terminal_<version>_<arch>.deb. VERSION, given on the command
+# line, labels it (the release passes its tag); it must be MARKETING_VERSION,
+# which is the default, or that with a +suffix or ~suffix. Both reach the
+# script as data, as PREFIX does; VERSION only from the command line, so
+# that a VERSION some other tool left in the environment cannot relabel a
+# package.
+ifeq ($(origin VERSION),command line)
+export TERMINAL_DEB_VERSION := $(value VERSION)
 else
+export TERMINAL_DEB_VERSION :=
+endif
+ifneq ($(filter command line environment environment override override,$(origin DEB_DIR)),)
+export TERMINAL_DEB_DIR := $(value DEB_DIR)
+else
+export TERMINAL_DEB_DIR :=
+endif
+deb: build-release ## Build Release and package it as a .deb in build/ (VERSION=, DEB_DIR=)
+	bin=$$($(LINUX_RELEASE) --show-bin-path) && \
+		sh scripts/build-deb.sh "$$bin" "$${TERMINAL_DEB_DIR:-build}"
+else
+deb: ## Linux only: the Debian package of the Linux app
+	@echo "make deb is Linux-only: it packages the Linux app. On macOS the release's .dmg comes from scripts/build-dmg.ts." >&2; exit 1
+
 install: ## Build Release and install into /Applications
 	$(XCODEBUILD) -configuration Release $(INSTALL_SIGNING) build
 	@$(call resolve_app,Release); \
@@ -375,8 +406,10 @@ test-linux-smoke: build ## Run the app's short smoke check on a private display
 # real release binaries into a staged PREFIX outside the checkout, the app
 # started from its desktop entry's Exec line, and the installed `terminal`
 # command run against it, each finding its own files; then `make uninstall`.
-# On a private display like the rest; see scripts/test-installed-linux.sh.
-test-linux-install: build-release ## Install a release into a staged PREFIX and try it there
+# Then `make deb`, the package checked file by file and its app run unpacked
+# from a throwaway root, never installed. On a private display like the
+# rest; see scripts/test-installed-linux.sh and scripts/test-deb-linux.sh.
+test-linux-install: build-release ## Install a release into a staged PREFIX and try it there, then the .deb
 	@bin=$$($(LINUX_RELEASE) --show-bin-path) && \
 		LINUX_CHECK_MODE=installed LINUX_RELEASE_BIN_DIR="$$bin" $(LINUX_DISPLAY_RUN)
 

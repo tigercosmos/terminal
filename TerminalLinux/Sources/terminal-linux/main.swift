@@ -41,6 +41,16 @@ if options.printResources {
     exit(AppResources.printReport())
 }
 
+if options.printDesktopEntry {
+    // Needs no display and starts nothing: the entry the Debian package
+    // installs, on stdout.
+    print(DesktopEntry.printed(
+        executable: options.desktopEntryExecutable ?? DesktopEntry.currentExecutable(),
+        icon: options.desktopEntryIcon ?? AppPaths.applicationID
+    ), terminator: "")
+    exit(0)
+}
+
 if options.installDesktopEntry || options.uninstallDesktopEntry {
     // Needs no display and starts nothing: a file written or removed.
     exit(DesktopEntry.run(install: options.installDesktopEntry, dryRun: options.dryRun, paths: AppPaths()))

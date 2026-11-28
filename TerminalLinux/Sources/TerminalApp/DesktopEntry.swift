@@ -70,6 +70,25 @@ package enum DesktopEntry {
         }
     }
 
+    /// `terminal-linux --print-desktop-entry [--exec path] [--icon name]`:
+    /// the entry for an install whose files someone else puts in place —
+    /// the Debian package (scripts/build-deb.sh), where dpkg owns
+    /// `/usr/share/applications` and the hicolor icons — printed rather
+    /// than written, so the package carries the same text this command
+    /// writes: the translations, `MimeType`, `StartupWMClass` and the
+    /// marker. `Exec` names `executable` (this binary unless given) and
+    /// `Icon` names `icon`, the application ID unless given.
+    ///
+    /// No `X-Terminal-Icon-` keys: those record icons this command wrote
+    /// into a data directory, for its own uninstall to recognise, and a
+    /// package's icons are its package manager's.
+    package static func printed(
+        executable: String = currentExecutable(), icon: String = AppPaths.applicationID,
+        catalogs: [URL] = AppResources.current?.stringCatalogs ?? []
+    ) -> String {
+        contents(executable: executable, icon: icon, translations: translations(catalogs: catalogs))
+    }
+
     package static func iconFile(size: Int, paths: AppPaths) -> URL {
         paths.dataHome.appendingPathComponent("icons/hicolor/\(size)x\(size)/apps/\(AppPaths.applicationID).png")
     }
@@ -412,7 +431,9 @@ package enum DesktopEntry {
     /// — and refreshes the MIME cache file managers read (`install`).
     ///
     /// `translations` (`translations(catalogs:)`) adds a `Key[locale]` line
-    /// after each key the catalogs translate.
+    /// after each key the catalogs translate. `icon` is escaped like any
+    /// string value: `--print-desktop-entry --icon` takes it from the
+    /// command line, and it must not be able to start a key of its own.
     package static func contents(
         executable: String, icon: String, iconChecksums: [Int: String] = [:],
         translations: [String: [String: String]] = [:]
@@ -429,7 +450,7 @@ package enum DesktopEntry {
         GenericName=Terminal
         \(translated("GenericName"))Comment=Projects, tabs and split panes of terminals
         \(translated("Comment"))Exec=\(quotedExec(executable)) %F
-        Icon=\(icon)
+        Icon=\(escapedString(icon))
         Terminal=false
         Categories=System;TerminalEmulator;
         Keywords=shell;prompt;command;commandline;
@@ -486,7 +507,7 @@ package enum DesktopEntry {
     }
 
     /// This process's binary, resolved through `/proc/self/exe`.
-    static func currentExecutable() -> String {
+    package static func currentExecutable() -> String {
         (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe"))
             ?? URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
     }

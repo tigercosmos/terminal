@@ -20,7 +20,9 @@
 #                            restore, a second window
 #   LINUX_CHECK_MODE=e2e     the whole end-to-end check
 #   LINUX_CHECK_MODE=installed  a release installed into a staged PREFIX and
-#                            tried there (scripts/test-installed-linux.sh)
+#                            tried there (scripts/test-installed-linux.sh),
+#                            then packaged as the .deb, which is checked and
+#                            tried unpacked (scripts/test-deb-linux.sh)
 #
 # Read from the environment, as the Makefile exports them: the test targets
 # as LINUX_TEST_TARGETS, the pane checks as LINUX_PANE_CHECKS (each run from
@@ -287,7 +289,14 @@ case $mode in
         run_pane_checks
         [ -z "$failed" ] || fail "failed:$failed"
         ;;
-    installed) sh "$repository/scripts/test-installed-linux.sh" || fail "the installed release failed" ;;
+    installed)
+        # Both, whether or not the first passed: the package is the same
+        # release, shipped another way.
+        failed=
+        sh "$repository/scripts/test-installed-linux.sh" || failed="$failed installed"
+        sh "$repository/scripts/test-deb-linux.sh" || failed="$failed deb"
+        [ -z "$failed" ] || fail "the installed release failed:$failed"
+        ;;
     *) run_check ;;
 esac
 say "$mode passed; its files are in $root"

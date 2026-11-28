@@ -1,5 +1,6 @@
 # Builds the downloadable .dmg for a release and attaches it to the GitHub
-# Release for the tag.
+# Release for the tag, and beside it the Linux app's .deb (the `deb` and
+# `publish-deb` jobs at the end).
 #
 # This is the *unsigned* download path: there is no Developer ID certificate in
 # CI, so the app carries no signature and no notarization ticket, and macOS
@@ -13,7 +14,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write # create the release and upload the .dmg to it
+  contents: write # create the release and upload the .dmg and the .deb to it
   actions: write # start the Pages deploy once the release exists
 
 jobs:
@@ -111,3 +112,95 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --ref main
+
+  deb:
+    # The Linux app as a Debian package for Ubuntu 22.04 (`make deb`, see
+    # scripts/build-deb.sh), built beside the .dmg in Swift's own Ubuntu
+    # 22.04 image, so its Depends are what 22.04 ships, as the image's root.
+    # It only builds: `publish-deb` attaches it, once both
+    # builds are done, so the two jobs never race to create the release.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    container:
+      image: swift:6.4.3-jammy
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The colour themes are compiled from Vendor/libghostty-spm.
+          submodules: true
+
+      - name: Install GTK and the packaging tools
+        # The libraries the app builds against; build-essential brings
+        # dpkg-dev (dpkg-shlibdeps, for Depends) and binutils (objcopy);
+        # desktop-file-utils validates the packaged desktop entry. WebKitGTK
+        # 6.0 is in jammy's -updates.
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libwebkitgtk-6.0-dev libepoxy-dev pkg-config \
+            build-essential curl ca-certificates git desktop-file-utils
+
+      - name: Install Rust
+        run: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+
+      - name: Build the .deb
+        # The tag labels the package; make deb refuses one that is not
+        # MARKETING_VERSION, as the .dmg's `--expect` does.
+        run: PATH="$HOME/.cargo/bin:$PATH" make deb VERSION="${GITHUB_REF_NAME#v}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: build/*.deb
+          if-no-files-found: error
+
+  publish-deb:
+    # After both builds, whatever became of the .dmg: the release is the
+    # dmg job's when it made one, and the .deb is only added to it. When the
+    # dmg job failed or never started (its preview image can go missing),
+    # the release is created here instead, with the notes the dmg job would
+    # have written — keep the two in step — so a .dmg attached by hand later
+    # (RELEASING.md) lands in a release that already says how to open it.
+    needs: [dmg, deb]
+    if: ${{ !cancelled() && needs.deb.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: build
+
+      - name: Attach the .deb to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          deb="build/tigercosmos-terminal_${version}_amd64.deb"
+          if [ ! -f "$deb" ]; then
+            echo "::error::$deb is not in the deb job's artifact:"
+            ls -l build
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$deb" --clobber
+          else
+            bun scripts/changelog.ts "$version" > build/notes.md
+            cat >> build/notes.md <<'NOTES'
+
+          ---
+
+          This build is not signed with a Developer ID or notarized, so macOS
+          quarantines it. After dragging Terminal to Applications, run:
+
+              xattr -dr com.apple.quarantine /Applications/Terminal.app
+          NOTES
+            gh release create "$GITHUB_REF_NAME" "$deb" \
+              --title "terminal $version" \
+              --notes-file build/notes.md
+          fi

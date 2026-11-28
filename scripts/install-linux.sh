@@ -4,6 +4,15 @@
 #
 #   install-linux.sh install PREFIX BIN_DIR   BIN_DIR is the release build's
 #   install-linux.sh uninstall PREFIX
+#   install-linux.sh list PREFIX BIN_DIR      what install would copy, and
+#                                             writes nothing
+#
+# `list` prints one tab-separated line per file — `file MODE SOURCE
+# DESTINATION` — and one for the symlink — `link TARGET DESTINATION` — from
+# the same `put_everything` install copies by, so that the Debian package
+# (scripts/build-deb.sh, PREFIX /usr) holds what an install holds without a
+# second list of it. It takes no lock and reads no manifest: nothing below
+# PREFIX is looked at, let alone changed.
 #
 # What goes where is what `AppResources` looks for (see its header):
 #
@@ -78,7 +87,7 @@ repository=$(cd "$(dirname "$0")/.." && pwd -P)
 
 command=${1:-}
 prefix=${2:-}
-[ -n "$prefix" ] || fail "usage: install-linux.sh install PREFIX BIN_DIR | uninstall PREFIX"
+[ -n "$prefix" ] || fail "usage: install-linux.sh install PREFIX BIN_DIR | uninstall PREFIX | list PREFIX BIN_DIR"
 case $prefix in
     /*) ;;
     *) fail "PREFIX must be an absolute path: $prefix" ;;
@@ -159,6 +168,7 @@ empty_checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 
 newline='
 '
+tab=$(printf '\t')
 
 # --- paths -------------------------------------------------------------------
 
@@ -729,8 +739,24 @@ write_file() {
     ) || exit 1
 }
 
+# The listing pass's `put`: the line `list` prints for SOURCE, DESTINATION
+# and MODE. A tab or a newline in either would split the line where a
+# reader would not expect it, so such a path stops the listing instead.
+list_file() {
+    case $1$2 in
+        *"$tab"* | *"$newline"*) fail "cannot list a path with a tab or a newline in it: $1" ;;
+    esac
+    printf 'file\t%s\t%s\t%s\n' "$3" "$1" "$2"
+}
+
 put() {
-    if [ -n "$checking" ]; then check_destination "$2"; else write_file "$@"; fi
+    if [ -n "$listing" ]; then
+        list_file "$@"
+    elif [ -n "$checking" ]; then
+        check_destination "$2"
+    else
+        write_file "$@"
+    fi
 }
 
 # Copies the files below SOURCE into DESTINATION, keeping their layout. A
@@ -766,8 +792,10 @@ put_everything() {
     put "$bin_dir/terminal-linux" "$lib/terminal-linux" 755
 }
 
-install() {
-    bin_dir=${3:-}
+# Sets `bin_dir` to BIN_DIR, the release build, as an absolute path, and
+# `core_bundle` to the name of TerminalCore's resource bundle in it.
+find_build() {
+    bin_dir=$1
     [ -x "$bin_dir/terminal-linux" ] && [ -x "$bin_dir/terminal-cli" ] \
         || fail "no release build in ${bin_dir:-BIN_DIR}: run \`make install\`"
     # Absolute, as every path must be once directories are entered.
@@ -781,6 +809,21 @@ install() {
         [ -d "$bin_dir/$name" ] && core_bundle=$name && break
     done
     [ -n "$core_bundle" ] || fail "TerminalCore's resource bundle is not in $bin_dir"
+}
+
+# What install would copy into PREFIX, and the symlink it makes, as the
+# header describes; nothing is written, and the destinations are not looked
+# at.
+list() {
+    find_build "${3:-}"
+    listing=yes
+    put_everything
+    listing=
+    printf 'link\t%s\t%s\n' "$link_target" "$prefix/bin/terminal"
+}
+
+install() {
+    find_build "${3:-}"
     is_plain_path "$data_home" || fail "the data directory must be a plain absolute path: $data_home"
 
     # The previous install's manifest, if any, which says what may be made
@@ -900,11 +943,13 @@ recorded_data_home=
 real_data_home=
 entries=
 checking=
+listing=
 case $command in
     install | uninstall) take_lock ;;
 esac
 case $command in
     install) install "$@" ;;
     uninstall) uninstall ;;
-    *) fail "usage: install-linux.sh install PREFIX BIN_DIR | uninstall PREFIX" ;;
+    list) list "$@" ;;
+    *) fail "usage: install-linux.sh install PREFIX BIN_DIR | uninstall PREFIX | list PREFIX BIN_DIR" ;;
 esac
