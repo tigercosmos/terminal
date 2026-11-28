@@ -42,7 +42,13 @@ fn main() {
 
     let shell = CString::new("/bin/sh").unwrap();
     let arg = CString::new("-c").unwrap();
-    let script = CString::new("exec /bin/zsh -f -i").unwrap();
+    // macOS always has zsh; most Linux installs do not, but always have bash.
+    let script = if std::path::Path::new("/bin/zsh").exists() {
+        "exec /bin/zsh -f -i"
+    } else {
+        "exec /bin/bash --norc --noprofile -i"
+    };
+    let script = CString::new(script).unwrap();
     let directory = CString::new("/tmp").unwrap();
     let term = CString::new("TERM=xterm-256color").unwrap();
 

@@ -191,8 +191,18 @@ void terminal_alacritty_free(TerminalHandle *handle);
 /// PID of the shell, for the process panel and teardown signals.
 int32_t terminal_alacritty_child_pid(TerminalHandle *handle);
 
+/// Holds off the reaping of every shell the bridge started until
+/// `terminal_alacritty_release_reaps`: an exited shell stays a zombie, so its
+/// pid, and the id of the group it leads, is not handed out again meanwhile.
+/// Waits for a reap in progress. For a check and a signal, on the thread that
+/// then releases; not reentrant.
+void terminal_alacritty_hold_reaps(void);
+void terminal_alacritty_release_reaps(void);
+
 /// PID of the PTY's foreground process group — the running job rather than the
-/// shell that launched it. Falls back to the shell's own PID.
+/// shell that launched it. Falls back to the shell's own PID. 0 once the PTY has
+/// closed — the shell has exited and been reaped — which can be before the host
+/// hears of the exit.
 int32_t terminal_alacritty_foreground_pid(TerminalHandle *handle);
 
 void terminal_alacritty_write(TerminalHandle *handle, const uint8_t *bytes, size_t len);
@@ -241,6 +251,12 @@ size_t terminal_alacritty_selection_text(TerminalHandle *handle, uint8_t *buffer
 /// retained so Terminal can restore history without flattening it.
 size_t terminal_alacritty_buffer_text(TerminalHandle *handle, bool scrollback_only, uint8_t *buffer,
                                   size_t capacity);
+
+/// The last `max_lines` lines of the whole-buffer stream above, byte for byte
+/// what splitting it on "\n" and keeping its last `max_lines` pieces gives,
+/// built from those rows alone. Same length protocol.
+size_t terminal_alacritty_buffer_tail_text(TerminalHandle *handle, size_t max_lines, uint8_t *buffer,
+                                       size_t capacity);
 
 /// OSC 8 hyperlink or recognized plain-text URL under one viewport cell. Also
 /// writes its inclusive cell bounds when `range` is non-NULL. The URL uses the

@@ -906,18 +906,104 @@ fn drain_bytes(bytes: &mut VecDeque<u8>, output: &mut [u8]) -> usize {
     count
 }
 
+/// The PTY master's descriptor as the handle may use it, which is only for as
+/// long as the PTY that owns it is open.
+///
+/// The event loop owns the PTY and drops it when the child exits or the loop
+/// fails, long before the host frees the handle; the number is then free for
+/// the next file this process opens, very likely another terminal's master.
+/// The PTY takes the descriptor away under the lock before it closes, and a
+/// query holds the lock for as long as it uses the descriptor, so a query
+/// either runs against this PTY or finds nothing — never another file.
+type MasterFd = Arc<std::sync::Mutex<Option<RawFd>>>;
+
+/// While held, no shell this process started is reaped: a shell that has
+/// exited stays a zombie, which keeps its pid — and so the id of the process
+/// group it leads — from being handed to another process. The Linux host's
+/// pane teardown holds it across "is the shell still there?" and the
+/// `kill(-group, …)` that follows, so the number it signals is still the
+/// shell's group when the signal goes. Every reap here — a SIGCHLD's
+/// `try_wait`, and the final wait when the PTY is dropped — holds it, and
+/// only for the reap itself: a holder waits at most that long.
+struct ReapLock {
+    held: std::sync::Mutex<bool>,
+    released: std::sync::Condvar,
+}
+
+static REAPS: ReapLock = ReapLock {
+    held: std::sync::Mutex::new(false),
+    released: std::sync::Condvar::new(),
+};
+
+impl ReapLock {
+    fn hold(&'static self) -> ReapsHeld {
+        let mut held = self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *held {
+            held = self
+                .released
+                .wait(held)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *held = true;
+        ReapsHeld(self)
+    }
+
+    fn release(&self) {
+        *self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = false;
+        self.released.notify_all();
+    }
+}
+
+/// `REAPS` held until dropped.
+struct ReapsHeld(&'static ReapLock);
+
+impl Drop for ReapsHeld {
+    fn drop(&mut self) {
+        self.0.release();
+    }
+}
+
+/// Holds off every reap of a shell this process started until
+/// `terminal_alacritty_release_reaps`, waiting first for one in progress.
+/// For a moment's work only — a check and a signal — on the thread that then
+/// releases; not reentrant.
+#[no_mangle]
+pub extern "C" fn terminal_alacritty_hold_reaps() {
+    std::mem::forget(REAPS.hold());
+}
+
+/// Ends a `terminal_alacritty_hold_reaps`.
+#[no_mangle]
+pub extern "C" fn terminal_alacritty_release_reaps() {
+    REAPS.release();
+}
+
 /// Delegates polling, writes, resizes, and child-exit handling to Alacritty's
 /// PTY while substituting the OSC-aware reader above.
 struct OscPty {
-    inner: tty::Pty,
+    /// Dropped by hand in `drop`, so that on Linux the reap it ends with can
+    /// hold `REAPS`.
+    inner: std::mem::ManuallyDrop<tty::Pty>,
     reader: OscReader,
+    master_fd: MasterFd,
+    /// Set once a SIGCHLD's `try_wait` has reaped the shell: its pid is then
+    /// only a number, and is neither signalled nor waited for again here.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    reaped: bool,
 }
 
 impl OscPty {
     fn new(inner: tty::Pty, proxy: Proxy) -> io::Result<Self> {
         let reader = inner.file().try_clone()?;
+        let master_fd = Arc::new(std::sync::Mutex::new(Some(inner.file().as_raw_fd())));
         Ok(Self {
-            inner,
+            inner: std::mem::ManuallyDrop::new(inner),
             reader: OscReader {
                 inner: reader,
                 interceptor: OscInterceptor::default(),
@@ -925,7 +1011,71 @@ impl OscPty {
                 pending: VecDeque::new(),
                 proxy,
             },
+            master_fd,
+            reaped: false,
         })
+    }
+}
+
+impl Drop for OscPty {
+    /// Takes the descriptor away first, then drops `inner`, which hangs up
+    /// and reaps the child and only then closes the master. The descriptor's
+    /// lock is not held across that: the wait lasts as long as the child
+    /// ignores SIGHUP.
+    ///
+    /// On Linux the hang-up and the wait for the exit come first, here, and
+    /// leave the child a zombie; only then is `REAPS` held while `inner`'s
+    /// own SIGHUP reaches that zombie and its wait reaps it at once. So the
+    /// lock is never held for as long as a child ignores SIGHUP, and the
+    /// host's teardown, which ends such a child, is never kept waiting on it.
+    fn drop(&mut self) {
+        *self
+            .master_fd
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        #[cfg(target_os = "linux")]
+        let _reaps = {
+            if !self.reaped {
+                let pid = self.inner.child().id() as i32;
+                // Unreaped, so still this child's pid.
+                unsafe { reap_lock_ffi::kill(pid, reap_lock_ffi::SIGHUP) };
+                reap_lock_ffi::wait_for_exit_leaving_zombie(pid);
+            }
+            REAPS.hold()
+        };
+        // SAFETY: dropped once, here, and never used again.
+        unsafe { std::mem::ManuallyDrop::drop(&mut self.inner) };
+    }
+}
+
+/// The C library calls the Linux reap path needs, declared here as the
+/// bridge declares `tcgetpgrp`.
+#[cfg(target_os = "linux")]
+mod reap_lock_ffi {
+    pub const SIGHUP: i32 = 1;
+    const P_PID: i32 = 1;
+    const WEXITED: i32 = 4;
+    const WNOWAIT: i32 = 0x0100_0000;
+    const EINTR: i32 = 4;
+
+    extern "C" {
+        pub fn kill(pid: i32, signal: i32) -> i32;
+        /// `infop` is a `siginfo_t`, 128 bytes on Linux; nothing in it is
+        /// read.
+        fn waitid(idtype: i32, id: u32, infop: *mut [u64; 16], options: i32) -> i32;
+        fn __errno_location() -> *mut i32;
+    }
+
+    /// Returns once the child `pid` has exited — or at once if it is not a
+    /// child to wait for — without reaping it.
+    pub fn wait_for_exit_leaving_zombie(pid: i32) {
+        let mut info = [0u64; 16];
+        loop {
+            let result = unsafe { waitid(P_PID, pid as u32, &mut info, WEXITED | WNOWAIT) };
+            if result == 0 || unsafe { *__errno_location() } != EINTR {
+                return;
+            }
+        }
     }
 }
 
@@ -965,8 +1115,17 @@ impl EventedReadWrite for OscPty {
 }
 
 impl EventedPty for OscPty {
+    /// Reaps the shell, if it has exited, with `REAPS` held on Linux. Only
+    /// the Linux host holds `REAPS` around its group kills; on macOS nothing
+    /// does, so the lock would only serialize every pane's exit check there.
     fn next_child_event(&mut self) -> Option<tty::ChildEvent> {
-        self.inner.next_child_event()
+        #[cfg(target_os = "linux")]
+        let _reaps = REAPS.hold();
+        let event = self.inner.next_child_event();
+        if matches!(event, Some(tty::ChildEvent::Exited(_))) {
+            self.reaped = true;
+        }
+        event
     }
 }
 
@@ -1062,7 +1221,8 @@ pub struct TerminalHandle {
     child_pid: i32,
     /// Kept so the host can ask which process group is in the foreground —
     /// that is how Terminal tells a shell at its prompt from a running TUI.
-    master_fd: RawFd,
+    /// Shared with the PTY, which takes it away before it closes.
+    master_fd: MasterFd,
     /// Every match of the active find, in buffer order, and which one is
     /// selected. Collected up front so the host can show a total.
     matches: Vec<(Point, Point)>,
@@ -1342,12 +1502,12 @@ pub unsafe extern "C" fn terminal_alacritty_new(
         Err(_) => return std::ptr::null_mut(),
     };
     let child_pid = pty.child().id() as i32;
-    let master_fd = pty.file().as_raw_fd();
 
     let pty = match OscPty::new(pty, proxy.clone()) {
         Ok(pty) => pty,
         Err(_) => return std::ptr::null_mut(),
     };
+    let master_fd = pty.master_fd.clone();
     let event_loop = match GraphicsEventLoop::new(
         term.clone(),
         proxy.clone(),
@@ -1413,7 +1573,9 @@ pub unsafe extern "C" fn terminal_alacritty_child_pid(handle: *mut TerminalHandl
 }
 
 /// PID of the foreground process group on the PTY — the running job rather
-/// than the shell that launched it. Falls back to the shell's own PID.
+/// than the shell that launched it. Falls back to the shell's own PID, and is
+/// 0 once the PTY has closed: the shell has then exited and been reaped, and
+/// the descriptor's number may already belong to another terminal.
 ///
 /// # Safety
 /// `handle` must be a live handle from `terminal_alacritty_new`.
@@ -1423,7 +1585,15 @@ pub unsafe extern "C" fn terminal_alacritty_foreground_pid(handle: *mut Terminal
         return 0;
     }
     let terminal = &*handle;
-    let pgid = libc_tcgetpgrp(terminal.master_fd);
+    // Held across `tcgetpgrp`, so the PTY cannot close the descriptor under it.
+    let master_fd = terminal
+        .master_fd
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(master_fd) = *master_fd else {
+        return 0;
+    };
+    let pgid = libc_tcgetpgrp(master_fd);
     if pgid > 0 {
         pgid
     } else {
@@ -2041,6 +2211,57 @@ fn serialize_vt<T: EventListener>(
     } else {
         term.bottommost_line()
     };
+    serialize_vt_rows(term, theme, first_line, last_line)
+}
+
+/// Whether `line` continues on the next row: its text is joined to the next
+/// row's in the export rather than ended with `\r\n`.
+fn row_is_wrapped<T: EventListener>(term: &Term<T>, line: Line) -> bool {
+    term.grid()[line][Column(term.columns() - 1)]
+        .flags
+        .contains(Flags::WRAPLINE)
+}
+
+/// The whole-buffer export's last `max_lines` pieces, split on `\n`, joined
+/// again: byte for byte what cutting `serialize_vt(term, theme, false)` gives,
+/// built from those rows alone. It can start fresh there because every `\n`
+/// in the export ends a row that is not wrapped, after which no style or link
+/// is open.
+fn serialize_vt_tail<T: EventListener>(
+    term: &Term<T>,
+    theme: &AlacrittyPalette,
+    max_lines: usize,
+) -> Vec<u8> {
+    if max_lines == 0 {
+        return Vec::new();
+    }
+    let first_line = term.topmost_line();
+    let last_line = term.bottommost_line();
+    // Upward from the bottom: the piece after the last `\r\n` is one, and
+    // each row that is not wrapped ends another. The row after the one whose
+    // `\r\n` would make one piece too many is where the tail starts.
+    let mut start = first_line;
+    let mut newlines = 0;
+    let mut line = last_line;
+    while line >= first_line {
+        if !row_is_wrapped(term, line) {
+            if newlines == max_lines - 1 {
+                start = line + 1;
+                break;
+            }
+            newlines += 1;
+        }
+        line -= 1;
+    }
+    serialize_vt_rows(term, theme, start, last_line)
+}
+
+fn serialize_vt_rows<T: EventListener>(
+    term: &Term<T>,
+    theme: &AlacrittyPalette,
+    first_line: Line,
+    last_line: Line,
+) -> Vec<u8> {
     if last_line < first_line {
         return Vec::new();
     }
@@ -2133,6 +2354,35 @@ pub unsafe extern "C" fn terminal_alacritty_buffer_text(
     let theme = terminal.shared.lock().theme;
     let term = terminal.term.lock();
     let bytes = serialize_vt(&term, &theme, scrollback_only);
+    if buffer.is_null() || capacity < bytes.len() {
+        return bytes.len();
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
+    bytes.len()
+}
+
+/// The last `max_lines` lines of `terminal_alacritty_buffer_text`'s
+/// whole-buffer stream — exactly what splitting that stream on `\n` and
+/// keeping its last `max_lines` pieces gives — without building the rest, so
+/// a read of a pane's newest lines costs those lines, not the scrollback.
+/// Same length protocol.
+///
+/// # Safety
+/// `handle` must be live and `buffer` valid for `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn terminal_alacritty_buffer_tail_text(
+    handle: *mut TerminalHandle,
+    max_lines: usize,
+    buffer: *mut u8,
+    capacity: usize,
+) -> usize {
+    if handle.is_null() {
+        return 0;
+    }
+    let terminal = &mut *handle;
+    let theme = terminal.shared.lock().theme;
+    let term = terminal.term.lock();
+    let bytes = serialize_vt_tail(&term, &theme, max_lines);
     if buffer.is_null() || capacity < bytes.len() {
         return bytes.len();
     }
@@ -3104,6 +3354,43 @@ mod tests {
         assert!(text.contains("\x1b[0m\r\n"));
     }
 
+    /// The tail export against the whole export cut on `\n`, for every
+    /// count: styles and a link running over soft-wrapped rows, a wrapped
+    /// bottom row, scrollback, blank lines and an empty last piece.
+    #[test]
+    fn tail_export_is_the_whole_export_cut_to_its_last_lines() {
+        let size = TermSize {
+            columns: 10,
+            screen_lines: 4,
+        };
+        let config = Config {
+            scrolling_history: 100,
+            ..Config::default()
+        };
+        let scripts: [&[u8]; 3] = [
+            b"one\r\n\x1b[1;31mred text that wraps over rows\x1b[0m\r\n\r\n\x1b]8;;https://example.com\x1b\\a link that wraps too\x1b]8;;\x1b\\\r\nplain\r\n\x1b[4munder\r\nstill under\x1b[0m\r\nlast",
+            b"0123456789abcdefghij0123456789\x1b[7mtail wraps at the bottom",
+            b"a\r\nb\r\nc\r\n",
+        ];
+        for script in scripts {
+            let mut term = Term::new(config.clone(), &size, VoidListener);
+            let mut processor: Processor = Processor::new();
+            processor.advance(&mut term, script);
+            let whole = serialize_vt(&term, &theme(), false);
+            let pieces: Vec<&[u8]> = whole.split(|byte| *byte == b'\n').collect();
+            for count in 0..pieces.len() + 3 {
+                let expected = pieces[pieces.len().saturating_sub(count)..].join(&b'\n');
+                assert_eq!(
+                    serialize_vt_tail(&term, &theme(), count),
+                    if count == 0 { Vec::new() } else { expected },
+                    "{count} of {} pieces of {:?}",
+                    pieces.len(),
+                    String::from_utf8_lossy(&whole),
+                );
+            }
+        }
+    }
+
     #[test]
     fn history_export_preserves_osc8_links() {
         let term = parse(b"\x1b]8;;https://example.com\x1b\\Terminal\x1b]8;;\x1b\\");
@@ -3733,5 +4020,391 @@ mod tests {
             let line = overscan_line(&term).expect("a row below the viewport");
             assert_eq!(row_text(&term, line), expected);
         }
+    }
+
+    /// What a test's terminal sent its host. Leaked because the PTY thread
+    /// can still be emitting events after the caller has seen the one it
+    /// waited for and freed the handle.
+    #[cfg(target_os = "linux")]
+    #[derive(Default)]
+    struct HostEvents {
+        exits: std::sync::atomic::AtomicUsize,
+        wakeups: std::sync::atomic::AtomicUsize,
+    }
+
+    /// Spawns `/bin/sh -c script` on the next event loop with `probe` and
+    /// returns the handle with a count of the exit and wakeup events it sends.
+    #[cfg(target_os = "linux")]
+    fn spawn_script(
+        script: &str,
+        probe: Arc<graphics_event_loop::EventLoopProbe>,
+    ) -> (*mut TerminalHandle, &'static HostEvents) {
+        use std::ffi::CString;
+        use std::sync::atomic::Ordering;
+
+        extern "C" fn count_events(context: *mut c_void, kind: u32, _: *const u8, _: usize) {
+            let events = unsafe { &*(context as *const HostEvents) };
+            match kind {
+                TERMINAL_EVENT_EXIT => events.exits.fetch_add(1, Ordering::SeqCst),
+                TERMINAL_EVENT_WAKEUP => events.wakeups.fetch_add(1, Ordering::SeqCst),
+                _ => 0,
+            };
+        }
+
+        let shell = CString::new("/bin/sh").unwrap();
+        let flag = CString::new("-c").unwrap();
+        let script = CString::new(script).unwrap();
+        let directory = CString::new("/").unwrap();
+        let args = [flag.as_ptr(), script.as_ptr()];
+        let config = TerminalConfig {
+            shell: shell.as_ptr(),
+            args: args.as_ptr(),
+            args_len: args.len(),
+            working_directory: directory.as_ptr(),
+            env: std::ptr::null(),
+            env_len: 0,
+            columns: 40,
+            rows: 3,
+            cell_width: 8,
+            cell_height: 16,
+            scrollback_lines: 100,
+            cursor_shape: 0,
+            cursor_blinking: false,
+        };
+        let theme = AlacrittyPalette {
+            palette: [0; 256],
+            foreground: 0xffffff,
+            background: 0,
+            cursor: 0xffffff,
+        };
+
+        let events: &'static HostEvents = Box::leak(Box::default());
+        let context = events as *const HostEvents as *mut c_void;
+        graphics_event_loop::NEXT_EVENT_LOOP_PROBE.with(|next| *next.borrow_mut() = Some(probe));
+        let handle = unsafe { terminal_alacritty_new(&config, &theme, count_events, context) };
+        assert!(!handle.is_null(), "the shell did not spawn");
+        (handle, events)
+    }
+
+    /// The screen's rows with their trailing blanks dropped, one per line.
+    #[cfg(target_os = "linux")]
+    fn screen_text(handle: *mut TerminalHandle) -> String {
+        let term = unsafe { &*handle }.term.lock();
+        (0..term.screen_lines() as i32)
+            .map(|line| {
+                let row = &term.grid()[Line(line)];
+                let text = (0..term.columns())
+                    .map(|column| row[Column(column)].c)
+                    .collect::<String>();
+                text.trim_end().to_owned()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim_end()
+            .to_owned()
+    }
+
+    /// Polls `condition` for up to five seconds and returns its last answer.
+    #[cfg(target_os = "linux")]
+    fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !condition() {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        true
+    }
+
+    /// A command that prints and exits at once must reach the host as both
+    /// its output and an exit event. On Linux the slave's hangup arrives as
+    /// `EPOLLHUP` beside the buffered output and then as `EIO` from the
+    /// master, and the SIGCHLD pipe can be reported ahead of the master or
+    /// before it turns readable at all. Which comes first is a race, so the
+    /// natural order is repeated, and the order in which the exit wins is
+    /// forced by having the loop ignore the master's readiness: the output
+    /// then reaches the grid only if the exit path reads it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_command_that_exits_at_once_reports_its_output_and_its_exit() {
+        use std::sync::atomic::Ordering;
+
+        for ignore_pty_readiness in [false, true] {
+            for _ in 0..25 {
+                let probe = graphics_event_loop::EventLoopProbe {
+                    ignore_pty_readiness,
+                    ..Default::default()
+                };
+                let (handle, events) =
+                    spawn_script("printf exited-at-once; exit 7", Arc::new(probe));
+
+                wait_until(|| events.exits.load(Ordering::SeqCst) > 0);
+                let text = screen_text(handle);
+                unsafe { terminal_alacritty_free(handle) };
+
+                assert!(events.exits.load(Ordering::SeqCst) > 0, "no exit event");
+                assert_eq!(
+                    text, "exited-at-once",
+                    "ignoring PTY readiness: {ignore_pty_readiness}"
+                );
+            }
+        }
+    }
+
+    /// The state letter `/proc/<pid>/stat` gives, or None once reaped.
+    #[cfg(target_os = "linux")]
+    fn process_state(pid: i32) -> Option<char> {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        stat[stat.rfind(')')? + 1..].trim_start().chars().next()
+    }
+
+    /// Spawns `script`, which ends in a `sleep`, and returns once the sleep
+    /// is running, with its pid.
+    #[cfg(target_os = "linux")]
+    fn spawn_sleeping_shell(script: &str) -> (*mut TerminalHandle, i32) {
+        let (handle, _) = spawn_script(
+            script,
+            Arc::new(graphics_event_loop::EventLoopProbe::default()),
+        );
+        let pid = unsafe { terminal_alacritty_child_pid(handle) };
+        let comm = format!("/proc/{pid}/comm");
+        let sleeping = || std::fs::read_to_string(&comm).is_ok_and(|name| name == "sleep\n");
+        assert!(wait_until(sleeping));
+        (handle, pid)
+    }
+
+    /// Ends the shell while the reaps are held, as the host's teardown does
+    /// between "is it there?" and a signal to its group, and keeps them held
+    /// a moment: what `/proc` says of it then, and whether it is reaped once
+    /// they are released. The shell is this process's child and unreaped
+    /// while the reaps are held, so its number is still its own to kill.
+    #[cfg(target_os = "linux")]
+    fn end_with_reaps_held(pid: i32) -> (Option<char>, bool) {
+        terminal_alacritty_hold_reaps();
+        unsafe { crate::reap_lock_ffi::kill(pid, 9) };
+        wait_until(|| process_state(pid) == Some('Z'));
+        std::thread::sleep(Duration::from_millis(300));
+        let held = process_state(pid);
+        terminal_alacritty_release_reaps();
+        (held, wait_until(|| process_state(pid).is_none()))
+    }
+
+    /// A shell that exits while the host holds the reaps stays a zombie, its
+    /// pid still its own, until they are released; then the SIGCHLD's reap
+    /// takes it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_shell_that_exits_is_not_reaped_while_the_reaps_are_held() {
+        let (handle, pid) = spawn_sleeping_shell("exec sleep 600");
+        let (held, reaped) = end_with_reaps_held(pid);
+        unsafe { terminal_alacritty_free(handle) };
+
+        assert_eq!(held, Some('Z'), "reaped while the reaps were held");
+        assert!(reaped, "not reaped once they were released");
+    }
+
+    /// The last reap, when the handle goes, for a shell that ignores the
+    /// hang-up: the wait for its exit holds nothing — the host could not
+    /// hold the reaps to kill it otherwise — and the reap after it waits for
+    /// them.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_reap_when_the_handle_goes_waits_for_the_reaps_held() {
+        let (handle, pid) = spawn_sleeping_shell("trap '' HUP; exec sleep 600");
+        unsafe { terminal_alacritty_free(handle) };
+        // Time for the loop to drop the PTY and wait on the shell.
+        std::thread::sleep(Duration::from_millis(200));
+        let (held, reaped) = end_with_reaps_held(pid);
+
+        assert_eq!(held, Some('Z'), "reaped while the reaps were held");
+        assert!(reaped, "not reaped once they were released");
+    }
+
+    /// A child can close every descriptor on the slave and live on. epoll
+    /// then reports the master hung up on every wait whatever was asked for,
+    /// and the level-triggered loop spun a core until the child exited, some
+    /// hundreds of thousands of wakeups here. It must instead sleep until the
+    /// exit, and still hear it. The bound leaves room for the SIGCHLD of every
+    /// child other tests spawn meanwhile, which reaches each loop's pipe.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_that_closes_the_terminal_does_not_keep_the_loop_awake() {
+        use std::sync::atomic::Ordering;
+
+        let probe = Arc::new(graphics_event_loop::EventLoopProbe::default());
+        let (handle, events) = spawn_script(
+            "printf before-hangup; exec sleep 1 0<&- 1>&- 2>&-",
+            probe.clone(),
+        );
+        std::thread::sleep(Duration::from_millis(500));
+        let wakeups = probe.wakeups.load(Ordering::Relaxed);
+
+        wait_until(|| events.exits.load(Ordering::SeqCst) > 0);
+        let text = screen_text(handle);
+        unsafe { terminal_alacritty_free(handle) };
+
+        assert!(
+            wakeups < 1_000,
+            "the loop woke {wakeups} times in half a second"
+        );
+        assert!(events.exits.load(Ordering::SeqCst) > 0, "no exit event");
+        assert_eq!(text, "before-hangup");
+    }
+
+    /// The same with nothing printed first, so the hangup arrives with no
+    /// output buffered behind it: the case the test above, which prints
+    /// first and so is usually woken with something to read, can miss.
+    /// `polling` reports an epoll hangup as readable whatever else is set,
+    /// so the loop reads, meets `EIO`, and records the hangup; were it ever
+    /// to pass the event over instead, the level-triggered hangup would wake
+    /// it without pause until the child exits.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_that_closes_the_terminal_without_printing_does_not_keep_the_loop_awake() {
+        use std::sync::atomic::Ordering;
+
+        let probe = Arc::new(graphics_event_loop::EventLoopProbe::default());
+        let (handle, events) = spawn_script("exec sleep 1 0<&- 1>&- 2>&-", probe.clone());
+        std::thread::sleep(Duration::from_millis(500));
+        let wakeups = probe.wakeups.load(Ordering::Relaxed);
+
+        let exited = wait_until(|| events.exits.load(Ordering::SeqCst) > 0);
+        let text = screen_text(handle);
+        unsafe { terminal_alacritty_free(handle) };
+
+        assert!(
+            wakeups < 1_000,
+            "the loop woke {wakeups} times in half a second"
+        );
+        assert!(exited, "no exit event");
+        assert_eq!(text, "");
+    }
+
+    /// Output read as the slave hangs up must reach the host as a wakeup, or
+    /// the pane shows none of it until the child exits, which for this one is
+    /// ten minutes on. The tests above read the grid directly, so they never
+    /// noticed the read that took `final` and then met `EIO` returned the
+    /// error without a wakeup. Holding the terminal while the child prints and
+    /// hangs up, as drawing a frame does, makes that order certain, and lost
+    /// the output outright: read but not yet parsed when `EIO` came.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn output_read_as_the_terminal_hangs_up_wakes_the_host() {
+        use std::sync::atomic::Ordering;
+
+        for hold_terminal in [true, false] {
+            for _ in 0..if hold_terminal { 3 } else { 20 } {
+                let (handle, events) = spawn_script(
+                    "printf final; exec sleep 600 0<&- 1>&- 2>&-",
+                    Default::default(),
+                );
+                if hold_terminal {
+                    let _term = unsafe { &*handle }.term.lock();
+                    std::thread::sleep(Duration::from_millis(300));
+                }
+
+                let woken = wait_until(|| events.wakeups.load(Ordering::SeqCst) > 0);
+                let exits = events.exits.load(Ordering::SeqCst);
+                let text = screen_text(handle);
+                unsafe { terminal_alacritty_free(handle) };
+
+                assert!(woken, "no wakeup (holding the terminal: {hold_terminal})");
+                assert_eq!(exits, 0, "the wakeup came from the exit");
+                assert_eq!(text, "final", "holding the terminal: {hold_terminal}");
+            }
+        }
+    }
+
+    /// A program can close every descriptor on the slave, hanging the master
+    /// up, and open the terminal again later. Once it has, what the user
+    /// types must reach it, whether it prints a prompt first or only reads;
+    /// the loop used to discard input for good after the hangup.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_that_opens_the_terminal_again_reads_what_is_typed() {
+        for prompt in ["printf 'name? '; ", ""] {
+            let script = format!(
+                "printf start; exec 0<&- 1>&- 2>&-; sleep 0.3; \
+                 exec 0</dev/tty 1>/dev/tty 2>&1; {prompt}read line; \
+                 printf ' got:%s' \"$line\"; exec sleep 600"
+            );
+            let (handle, _) = spawn_script(&script, Default::default());
+            if prompt.is_empty() {
+                // Nothing marks the reopening, so type well after it.
+                wait_until(|| screen_text(handle).contains("start"));
+                std::thread::sleep(Duration::from_millis(1_000));
+            } else {
+                wait_until(|| screen_text(handle).contains("name?"));
+            }
+            let input = b"abc\r";
+            unsafe { terminal_alacritty_write(handle, input.as_ptr(), input.len()) };
+
+            let answered = wait_until(|| screen_text(handle).contains("got:abc"));
+            let text = screen_text(handle);
+            unsafe { terminal_alacritty_free(handle) };
+
+            assert!(answered, "prompt {prompt:?}; the screen shows {text:?}");
+        }
+    }
+
+    /// When the loop cannot update the master's registration it ends, and the
+    /// PTY goes with it, hanging up the child. The host must hear that as an
+    /// exit, or the pane stays open with nothing behind it. Both updates are
+    /// covered: the one made at a hangup, and the one asking to write input.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_loop_that_cannot_update_its_registration_reports_an_exit() {
+        use std::sync::atomic::Ordering;
+
+        for (script, input) in [
+            ("printf x; exec sleep 600 0<&- 1>&- 2>&-", &b""[..]),
+            ("exec sleep 600", &b"x"[..]),
+        ] {
+            let probe = graphics_event_loop::EventLoopProbe {
+                fail_reregister: true,
+                ..Default::default()
+            };
+            let (handle, events) = spawn_script(script, Arc::new(probe));
+            unsafe { terminal_alacritty_write(handle, input.as_ptr(), input.len()) };
+
+            let exited = wait_until(|| events.exits.load(Ordering::SeqCst) > 0);
+            unsafe { terminal_alacritty_free(handle) };
+
+            assert!(exited, "no exit event for {script:?}");
+        }
+    }
+
+    /// The host asks which group is in the foreground through the master's
+    /// descriptor. Once the child exits the loop closes the PTY, before the
+    /// host has heard of the exit, and the number is free for the next file
+    /// opened — likely another terminal's master, whose job a closing pane
+    /// would then take for its own and hang up. The query must stop using the
+    /// descriptor the moment the PTY lets it go.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_foreground_query_stops_when_the_terminal_closes_its_descriptor() {
+        use std::sync::atomic::Ordering;
+
+        let (exited, events) = spawn_script("exit 0", Default::default());
+        let heard = wait_until(|| events.exits.load(Ordering::SeqCst) > 0);
+        let released = wait_until(|| unsafe { terminal_alacritty_foreground_pid(exited) } == 0);
+        // Opened after the first master closed, so very likely on its number.
+        let (live, _) = spawn_script("exec sleep 600", Default::default());
+        let live_pid = unsafe { terminal_alacritty_child_pid(live) };
+        let live_foreground = unsafe { terminal_alacritty_foreground_pid(live) };
+        let exited_foreground = unsafe { terminal_alacritty_foreground_pid(exited) };
+        unsafe {
+            terminal_alacritty_free(live);
+            terminal_alacritty_free(exited);
+        }
+
+        assert!(heard, "no exit event");
+        assert!(
+            released,
+            "the closed terminal still answers from its descriptor"
+        );
+        assert_eq!(exited_foreground, 0);
+        assert_eq!(live_foreground, live_pid);
     }
 }

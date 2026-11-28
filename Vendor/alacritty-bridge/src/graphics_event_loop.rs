@@ -37,6 +37,32 @@ const READ_BUFFER_SIZE: usize = 0x10_0000;
 const MAX_LOCKED_READ: usize = u16::MAX as usize;
 const PTY_READ_WRITE_TOKEN: usize = 0;
 const PTY_CHILD_EVENT_TOKEN: usize = 1;
+/// `EIO`, which is 5 on every Linux architecture. Spelled out rather than
+/// adding `libc` as a direct dependency, and a `Cargo.lock` change, for one
+/// constant.
+#[cfg(target_os = "linux")]
+const LINUX_EIO: i32 = 5;
+
+/// Lets a test steer and observe the next event loop built on its thread.
+/// `terminal_alacritty_new` builds the loop on the caller's thread, so tests
+/// running in parallel never pick up each other's probe.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct EventLoopProbe {
+    /// Never act on the master's readiness, as though the child's exit always
+    /// won the race, so output reaches the grid only if the exit path reads it.
+    pub(crate) ignore_pty_readiness: bool,
+    /// Fail every change to the master's registration, as the kernel can.
+    pub(crate) fail_reregister: bool,
+    /// How many times the poller has woken the loop.
+    pub(crate) wakeups: std::sync::atomic::AtomicUsize,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static NEXT_EVENT_LOOP_PROBE: std::cell::RefCell<Option<Arc<EventLoopProbe>>> =
+        const { std::cell::RefCell::new(None) };
+}
 
 #[derive(Debug)]
 pub(crate) enum GraphicsMsg {
@@ -54,6 +80,8 @@ pub(crate) struct GraphicsEventLoop<T: tty::EventedPty, U: EventListener> {
     event_proxy: U,
     graphics: Arc<FairMutex<KittyGraphicsStore>>,
     graphics_size: Arc<FairMutex<KittyGraphicsSize>>,
+    #[cfg(test)]
+    probe: Option<Arc<EventLoopProbe>>,
 }
 
 impl<T, U> GraphicsEventLoop<T, U>
@@ -79,6 +107,8 @@ where
             event_proxy,
             graphics,
             graphics_size,
+            #[cfg(test)]
+            probe: NEXT_EVENT_LOOP_PROBE.with(|probe| probe.borrow_mut().take()),
         })
     }
 
@@ -188,16 +218,22 @@ where
         graphics_changed
     }
 
+    /// Reads and parses what the master holds, up to `MAX_LOCKED_READ` bytes
+    /// at a time, and returns how many bytes it took. A read that fails after
+    /// others succeeded still has what they took parsed and announced before
+    /// the error is returned: on Linux that failure is usually the slave
+    /// hanging up just after its last output, and nothing else would draw it.
     fn pty_read(
         &mut self,
         state: &mut GraphicsEventLoopState,
         buffer: &mut [u8],
-    ) -> io::Result<()> {
+    ) -> io::Result<usize> {
         let mut unprocessed = 0;
         let mut processed = 0;
         let mut graphics_changed = false;
         let _terminal_lease = self.terminal.lease();
         let mut terminal = None;
+        let mut failure = None;
 
         loop {
             match self.pty.reader().read(&mut buffer[unprocessed..]) {
@@ -209,14 +245,23 @@ where
                             break;
                         }
                     }
-                    _ => return Err(error),
+                    _ => {
+                        failure = Some(error);
+                        if unprocessed == 0 {
+                            break;
+                        }
+                    }
                 },
             }
 
+            // No further read will come round to parse what is buffered once
+            // a read has failed, so wait for the terminal rather than retry.
             let terminal = match &mut terminal {
                 Some(terminal) => terminal,
                 None => terminal.insert(match self.terminal.try_lock_unfair() {
-                    None if unprocessed >= READ_BUFFER_SIZE => self.terminal.lock_unfair(),
+                    None if unprocessed >= READ_BUFFER_SIZE || failure.is_some() => {
+                        self.terminal.lock_unfair()
+                    }
                     None => continue,
                     Some(terminal) => terminal,
                 }),
@@ -226,7 +271,7 @@ where
             processed += unprocessed;
             unprocessed = 0;
 
-            if processed >= MAX_LOCKED_READ {
+            if processed >= MAX_LOCKED_READ || failure.is_some() {
                 break;
             }
         }
@@ -234,7 +279,75 @@ where
         if graphics_changed || (state.parser.sync_bytes_count() < processed && processed > 0) {
             self.event_proxy.send_event(Event::Wakeup);
         }
+        match failure {
+            Some(error) => Err(error),
+            None => Ok(processed),
+        }
+    }
+
+    /// Reads everything the master still holds, at the points after which no
+    /// readiness will be reported for what is left: the child's exit, which
+    /// ends the loop, and a hangup, after which the master is watched only for
+    /// edges. Bounded because a process left holding the slave after the child
+    /// exits could otherwise keep the loop here; the kernel buffers far less
+    /// than the bound for a writer that has stopped. Fails with the error that
+    /// stopped it, which is `EIO` for as long as nothing holds the slave.
+    #[cfg(target_os = "linux")]
+    fn pty_drain(
+        &mut self,
+        state: &mut GraphicsEventLoopState,
+        buffer: &mut [u8],
+    ) -> io::Result<()> {
+        let mut drained = 0;
+        while drained < READ_BUFFER_SIZE {
+            match self.pty_read(state, buffer)? {
+                0 => break,
+                count => drained += count,
+            }
+        }
         Ok(())
+    }
+
+    /// Handles the master hanging up because every process closed the slave,
+    /// which can happen well before the child exits, as with `exec sleep 600
+    /// 0<&- 1>&- 2>&-`. epoll reports a hangup whatever the interest, so a
+    /// level-triggered master would wake the loop without pause until the
+    /// child-exit event; it moves to edge triggering instead, which still
+    /// reports anything written after the slave is opened again, as through
+    /// `/dev/tty`, and the master turning writable. Input is still written:
+    /// the kernel keeps it for the slave, since an open master holds a count
+    /// on it and so never fails a write for its hangup, and a program that
+    /// opens the terminal again reads what was typed meanwhile.
+    #[cfg(target_os = "linux")]
+    fn pty_hang_up(
+        &mut self,
+        state: &mut GraphicsEventLoopState,
+        buffer: &mut [u8],
+        interest: PollingEvent,
+    ) -> io::Result<()> {
+        let _ = self.pty_drain(state, buffer);
+        self.reregister(interest, PollMode::Edge)
+    }
+
+    /// Tells the host the terminal has ended when the loop stops on an error
+    /// rather than the child's exit. The PTY goes with the loop, which hangs
+    /// up the child, so a host left unaware would keep a pane open with
+    /// nothing behind it.
+    fn announce_exit(&self) {
+        self.terminal.lock().exit();
+        self.event_proxy.send_event(Event::Wakeup);
+    }
+
+    fn reregister(&mut self, interest: PollingEvent, mode: PollMode) -> io::Result<()> {
+        #[cfg(test)]
+        if self
+            .probe
+            .as_ref()
+            .is_some_and(|probe| probe.fail_reregister)
+        {
+            return Err(io::Error::other("the test refused the registration"));
+        }
+        self.pty.reregister(&self.poller, interest, mode)
     }
 
     fn pty_write(&mut self, state: &mut GraphicsEventLoopState) -> io::Result<()> {
@@ -278,11 +391,17 @@ where
                 if let Err(error) = unsafe { self.pty.register(&self.poller, interest, poll_mode) }
                 {
                     eprintln!("terminal: Alacritty event loop registration failed: {error}");
+                    self.announce_exit();
                     return;
                 }
 
+                #[cfg(target_os = "linux")]
+                let mut hung_up = false;
+
                 let mut events = Events::with_capacity(NonZeroUsize::new(1024).unwrap());
-                'event_loop: loop {
+                // Whether the loop ended on an error, which the host has yet
+                // to hear of; a shutdown or the child's exit needs no word.
+                let failed = 'event_loop: loop {
                     let timeout = state
                         .parser
                         .sync_timeout()
@@ -294,9 +413,15 @@ where
                             ErrorKind::Interrupted => continue,
                             _ => {
                                 eprintln!("terminal: Alacritty polling failed: {error}");
-                                break;
+                                break true;
                             }
                         }
+                    }
+                    #[cfg(test)]
+                    if let Some(probe) = &self.probe {
+                        probe
+                            .wakeups
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
 
                     if events.is_empty() && self.receiver.peek().is_none() {
@@ -305,7 +430,7 @@ where
                         continue;
                     }
                     if !self.drain_messages(&mut state) {
-                        break;
+                        break false;
                     }
 
                     for event in events.iter() {
@@ -314,28 +439,118 @@ where
                                 if let Some(tty::ChildEvent::Exited(status)) =
                                     self.pty.next_child_event()
                                 {
+                                    // The child's last output can still sit in the
+                                    // master: epoll may list this token ahead of the
+                                    // master's in the same batch, or report the exit
+                                    // before the master turns readable at all. Nothing
+                                    // reads the master after this, so `printf final;
+                                    // exit` lost `final`.
+                                    #[cfg(target_os = "linux")]
+                                    let _ = self.pty_drain(&mut state, &mut buffer);
                                     if let Some(status) = status {
                                         self.event_proxy.send_event(Event::ChildExit(status));
                                     }
                                     self.terminal.lock().exit();
                                     self.event_proxy.send_event(Event::Wakeup);
-                                    break 'event_loop;
+                                    break 'event_loop false;
                                 }
                             }
                             PTY_READ_WRITE_TOKEN => {
-                                if event.is_interrupt() {
+                                #[cfg(test)]
+                                if self
+                                    .probe
+                                    .as_ref()
+                                    .is_some_and(|probe| probe.ignore_pty_readiness)
+                                {
                                     continue;
                                 }
-                                if event.readable {
-                                    if let Err(error) = self.pty_read(&mut state, &mut buffer) {
-                                        eprintln!("terminal: Alacritty PTY read failed: {error}");
-                                        break 'event_loop;
+                                // An edge on a hung-up master is output from a
+                                // process that opened the slave again, the master
+                                // turning writable, or the one report epoll makes
+                                // as the master is re-armed. A read that would
+                                // block rather than fail with `EIO` means a process
+                                // holds the slave again, and the master goes back
+                                // to level triggering; so does a drain cut short by
+                                // its bound, and if the slave is in fact still
+                                // closed the master reports the hangup at once.
+                                #[cfg(target_os = "linux")]
+                                if hung_up {
+                                    match self.pty_drain(&mut state, &mut buffer) {
+                                        Err(error) if error.raw_os_error() == Some(LINUX_EIO) => {}
+                                        Err(error) => {
+                                            eprintln!("terminal: Alacritty PTY read failed: {error}");
+                                            break 'event_loop true;
+                                        }
+                                        Ok(()) => {
+                                            hung_up = false;
+                                            if let Err(error) = self.reregister(interest, poll_mode) {
+                                                eprintln!(
+                                                    "terminal: Alacritty PTY registration update failed: {error}"
+                                                );
+                                                break 'event_loop true;
+                                            }
+                                        }
                                     }
+                                    if event.writable {
+                                        if let Err(error) = self.pty_write(&mut state) {
+                                            eprintln!("terminal: Alacritty PTY write failed: {error}");
+                                            break 'event_loop true;
+                                        }
+                                    }
+                                    continue;
+                                }
+                                // epoll flags a hangup together with readable when the
+                                // slave closes with output still buffered, as when a
+                                // command prints and exits at once; skipping it lost
+                                // that output on Linux. Read what is there first. The
+                                // kqueue backend never reports a hangup, so macOS is
+                                // unaffected either way. `polling` reports every epoll
+                                // hangup as readable too, with output behind it or
+                                // none, so on Linux this never passes one over: the
+                                // read meets `EIO` and the hangup is recorded below.
+                                if event.is_interrupt() && !event.readable {
+                                    continue;
+                                }
+                                let read = if event.readable {
+                                    self.pty_read(&mut state, &mut buffer).map(|_| ())
+                                } else {
+                                    Ok(())
+                                };
+                                // Linux fails a read on the PTY master with `EIO` once
+                                // every process has closed the slave, which is how a
+                                // shell's exit often arrives ahead of its SIGCHLD.
+                                // Ending the loop here skipped the child event, so the
+                                // host never heard the shell had gone. Wait for the
+                                // child event instead, as
+                                // `alacritty_terminal::event_loop` does.
+                                #[cfg(target_os = "linux")]
+                                let (read, hangs_up) = match read {
+                                    Err(error) if error.raw_os_error() == Some(LINUX_EIO) => {
+                                        (Ok(()), true)
+                                    }
+                                    read => (read, event.is_interrupt()),
+                                };
+                                if let Err(error) = read {
+                                    eprintln!("terminal: Alacritty PTY read failed: {error}");
+                                    break 'event_loop true;
+                                }
+                                #[cfg(target_os = "linux")]
+                                if hangs_up {
+                                    hung_up = true;
+                                    if let Err(error) =
+                                        self.pty_hang_up(&mut state, &mut buffer, interest)
+                                    {
+                                        eprintln!(
+                                            "terminal: Alacritty PTY registration update failed: {error}"
+                                        );
+                                        break 'event_loop true;
+                                    }
+                                    continue;
                                 }
                                 if event.writable {
                                     if let Err(error) = self.pty_write(&mut state) {
                                         eprintln!("terminal: Alacritty PTY write failed: {error}");
-                                        break 'event_loop;
+                                        break 'event_loop true;
                                     }
                                 }
                             }
@@ -346,15 +561,22 @@ where
                     let needs_write = state.needs_write();
                     if needs_write != interest.writable {
                         interest.writable = needs_write;
-                        if let Err(error) = self.pty.reregister(&self.poller, interest, poll_mode) {
+                        // A hung-up master stays edge triggered, as
+                        // `pty_hang_up` explains.
+                        #[cfg(target_os = "linux")]
+                        let poll_mode = if hung_up { PollMode::Edge } else { poll_mode };
+                        if let Err(error) = self.reregister(interest, poll_mode) {
                             eprintln!(
                                 "terminal: Alacritty PTY registration update failed: {error}"
                             );
-                            break;
+                            break true;
                         }
                     }
-                }
+                };
                 let _ = self.pty.deregister(&self.poller);
+                if failed {
+                    self.announce_exit();
+                }
             })
             .expect("spawn Terminal Alacritty PTY event loop")
     }
