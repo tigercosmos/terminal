@@ -1,0 +1,60 @@
+{
+  "about": "What every request passes before its method runs: the version, the token, the caller's pane, and whether the app can answer.",
+  "cases": [
+    {
+      "name": "protocol.info describes a terminal's scope",
+      "caller": "terminal", "method": "protocol.info",
+      "result": {
+        "version": 1, "scope": "project", "current_terminal_id": "<uuid>",
+        "reads_mark_seen": false, "split_focus_default": false
+      }
+    },
+    {
+      "name": "protocol.info describes the driver's scope",
+      "caller": "driver", "method": "protocol.info",
+      "result": {
+        "version": 1, "scope": "workspace", "current_terminal_id": "<uuid|null>",
+        "reads_mark_seen": false, "split_focus_default": false
+      },
+      "macOS": {"replay": false, "why": "macOS has no driver secret on its socket; its debug channel is TerminalCLIAutomation."}
+    },
+    {
+      "name": "a protocol version other than 1 is refused",
+      "caller": "terminal", "version": 2, "method": "pane.list",
+      "error": "unsupported_version"
+    },
+    {
+      "name": "a forged token is refused",
+      "caller": "forged", "method": "pane.list",
+      "error": "unauthorized"
+    },
+    {
+      "name": "the launch secret does not reach panes",
+      "caller": "launcher", "method": "pane.list",
+      "error": "unauthorized",
+      "macOS": {"replay": false, "why": "macOS's launch secret signs distributed notifications and never reaches its socket."}
+    },
+    {
+      "name": "an unknown method is not found",
+      "caller": "terminal", "method": "pane.explode",
+      "error": "method_not_found"
+    },
+    {
+      "name": "a capability whose pane no window holds has no caller",
+      "caller": "terminal", "given": ["caller-window-closed"], "method": "pane.current",
+      "error": "caller_closed"
+    },
+    {
+      "name": "agent methods without the agent integration are not available",
+      "caller": "terminal", "given": ["no-agent-monitor"], "method": "agent.list",
+      "error": "not_available",
+      "macOS": {"replay": false, "why": "macOS's agent state lives on each session, so it always answers."}
+    },
+    {
+      "name": "nothing is answered once the app is quitting",
+      "caller": "terminal", "given": ["stopped"], "method": "pane.list",
+      "error": "unavailable",
+      "macOS": {"replay": false, "why": "macOS drops its socket at quit; a client sees the connection fail."}
+    }
+  ]
+}

@@ -16,6 +16,14 @@ struct SSHCommandTests {
         return process
     }
 
+    /// Said where ssh gives no reason of its own, by the file tree and by
+    /// the Linux app's remote documents, which take it from here so that it
+    /// keeps this package's translations.
+    @Test func aFailedConnectionIsWordedFromThePackageCatalog() {
+        #expect(RemoteFileService.unreachableMessage
+            == String(localized: "Terminal couldn’t connect to this host.", bundle: .module))
+    }
+
     @Test func inheritedPipesCannotOutliveTheTimeout() {
         // The parent succeeds immediately; its child holds the pipes open.
         // Killing only the parent cannot unblock a readDataToEndOfFile reader.
@@ -45,16 +53,20 @@ struct SSHCommandTests {
         #expect(result.stderr == "diagnostic")
     }
 
-    @Test func cshLoginCanRunProbeAndInstallWithoutMultilineArguments() throws {
+    // macOS ships csh; most Linux distributions, Ubuntu included, do not
+    // install it by default, and the test is about csh itself.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/bin/csh"), "needs /bin/csh"))
+    func cshLoginCanRunProbeAndInstallWithoutMultilineArguments() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let destination = RemoteShellDestination(destination: "test", reachOptions: [])
         let source = Data(try RemoteAgent.helperSource().utf8)
         for (script, arguments) in [(RemoteAgent.probeScript, ["30", "1:1"]),
                                     (RemoteAgent.installScript, ["claude"])] {
             let command = try #require(RemoteFileService.sshInvocation(
-                script: script, arguments: arguments, on: destination
+                script: script, arguments: arguments, on: destination,
+                marker: RemoteFileService.newPayloadMarker()
             ).last)
             #expect(!command.contains("\n"))
             let process = Process()

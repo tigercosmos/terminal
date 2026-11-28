@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 import Testing
 
@@ -183,7 +187,7 @@ struct KeroAgentResumeTests {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("open-files-\(UUID().uuidString).jsonl")
         try Data().write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { ScratchCleanup.remove(url) }
         let expected = try #require(realPath(url.path))
 
         let descriptor = open(url.path, O_RDONLY)

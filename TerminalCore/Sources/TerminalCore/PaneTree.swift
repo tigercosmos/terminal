@@ -3,7 +3,9 @@
 //  TerminalCore
 //
 
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 import Foundation
 
 /// Which side of a target pane a dragged pane is dropped on, deciding where it

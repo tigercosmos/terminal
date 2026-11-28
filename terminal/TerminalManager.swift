@@ -1008,7 +1008,10 @@ final class TerminalManager: nonisolated ObservableObject {
                     selectedTabIndex: project.tabs.firstIndex { $0.id == project.selectedTabID }
                 )
             },
-            selectedProjectIndex: projects.firstIndex { $0.id == selectedProjectID },
+            // A position among the projects saved above, which leave out
+            // those with no tabs.
+            selectedProjectIndex: projects.filter { !$0.tabs.isEmpty }
+                .firstIndex { $0.id == selectedProjectID },
             isLeftSidebarVisible: isLeftSidebarVisible,
             isRightPanelVisible: isPanelVisible,
             rightPanelTab: panelTab
@@ -1098,33 +1101,46 @@ final class TerminalManager: nonisolated ObservableObject {
     /// Rebuilds projects and tabs from a saved window snapshot. Returns
     /// false when the snapshot holds nothing restorable. Sidebar state is
     /// applied even then — the window claimed this snapshot's layout.
+    ///
+    /// Which project, tab and pane are then selected is TerminalCore's
+    /// `SessionSnapshot.restoredSelection`, the rule the Linux app shares: the
+    /// saved selections are positions in what was saved, mapped onto what was
+    /// rebuilt — a project saved with no tabs before the selected one must
+    /// not move the selection onto its neighbour.
     private func restore(from snapshot: SessionSnapshot) -> Bool {
         if let visible = snapshot.isLeftSidebarVisible { isLeftSidebarVisible = visible }
         if let visible = snapshot.isRightPanelVisible { isPanelVisible = visible }
         if let tab = snapshot.rightPanelTab { panelTab = tab }
-        for saved in snapshot.projects where !saved.tabs.isEmpty {
+        var restored: [Project] = []
+        var survivors: [SessionSnapshot.Survivors.Project] = []
+        for (index, saved) in snapshot.projects.enumerated() where !saved.tabs.isEmpty {
             let project = makeProject(createInitialSession: false)
             project.customName = Project.normalizedCustomName(saved.customName)
             project.customDirectory = saved.customDirectory
-            for tab in saved.tabs {
-                project.restoreTab(from: tab, histories: Self.pendingHistories)
+            var tabs: [SessionSnapshot.Survivors.Tab] = []
+            for (tabIndex, tab) in saved.tabs.enumerated() {
+                guard let panes = project.restoreTab(from: tab, histories: Self.pendingHistories) else { continue }
+                tabs.append(SessionSnapshot.Survivors.Tab(savedIndex: tabIndex, panes: panes))
             }
-            guard !project.tabs.isEmpty else {
+            guard !tabs.isEmpty else {
                 projectObservations[project.id] = nil
                 continue
             }
-            if let index = saved.selectedTabIndex, project.tabs.indices.contains(index) {
-                project.selectedTabID = project.tabs[index].id
-            }
-            project.resetRecency()
             projects.append(project)
+            restored.append(project)
+            survivors.append(SessionSnapshot.Survivors.Project(savedIndex: index, tabs: tabs))
         }
-        guard !projects.isEmpty else { return false }
-        if let index = snapshot.selectedProjectIndex, projects.indices.contains(index) {
-            selectedProjectID = projects[index].id
-        } else {
-            selectedProjectID = projects.first?.id
+        guard let selection = snapshot.restoredSelection(
+            SessionSnapshot.Survivors(projects: survivors)
+        ) else { return false }
+        for (position, project) in restored.enumerated() {
+            for (tab, pane) in zip(project.tabs, selection.panes[position]) {
+                tab.focusedPaneID = tab.allPanes[pane].id
+            }
+            project.selectedTabID = project.tabs[selection.tabs[position]].id
+            project.resetRecency()
         }
+        selectedProjectID = restored[selection.project].id
         return true
     }
 }

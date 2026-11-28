@@ -1,0 +1,15 @@
+{
+  "windows": [
+    {"projects": [], "selectedProjectIndex": null},
+    {"projects": [{"customName": "no tabs", "tabs": []}], "selectedProjectIndex": 0, "isLeftSidebarVisible": false},
+    {
+      "projects": [
+        {
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/z"}}, "weight": 1}}}, "focusedPaneIndex": 0}
+          ]
+        }
+      ]
+    }
+  ]
+}

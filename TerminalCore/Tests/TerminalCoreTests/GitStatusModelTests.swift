@@ -3,6 +3,9 @@
 //  TerminalCore
 //
 
+#if canImport(Glibc)
+import Glibc
+#endif
 import Foundation
 import Testing
 
@@ -71,7 +74,7 @@ struct GitStatusParsingTests {
         let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("numstat-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer { ScratchCleanup.remove(root) }
 
         try "a\nb\nc\n".write(to: root.appendingPathComponent("three.txt"),
                               atomically: true, encoding: .utf8)
@@ -92,17 +95,79 @@ struct GitStatusParsingTests {
         let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("numstat-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer { ScratchCleanup.remove(root) }
 
         let outside = root.deletingLastPathComponent()
             .appendingPathComponent("escaped-\(UUID().uuidString).txt")
         try "x\ny\n".write(to: outside, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: outside) }
+        defer { ScratchCleanup.remove(outside) }
 
         let entry = GitStatusModel.Entry(
             path: "../\(outside.lastPathComponent)", staged: "?", unstaged: "?"
         )
         #expect(GitStatusModel.untrackedLineAdditions(for: [entry], in: root.path) == 0)
+    }
+
+    /// An untracked file is another process's, and can be swapped between
+    /// the look at its name and the open: a check of the name followed by a
+    /// blocking open of it let a FIFO with no writer swapped in meanwhile
+    /// hold the status worker in `open` for good. Here a regular file and a
+    /// FIFO trade places under one name as fast as `rename` allows while the
+    /// count runs over and over; every count has to come back.
+    ///
+    /// Nonisolated, with its waiting done on threads of its own: on the main
+    /// actor or the shared pool it would hold up the suites running beside it.
+    @Test nonisolated func anUntrackedFileSwappedForAFIFOCannotHoldTheCount() async throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("numstat-fifo-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let target = root.appendingPathComponent("swapped.txt").path
+        try "a\n".write(toFile: target, atomically: false, encoding: .utf8)
+
+        final class Flag: @unchecked Sendable {
+            private let lock = NSLock()
+            private var raised = false
+            var isRaised: Bool { lock.lock(); defer { lock.unlock() }; return raised }
+            func raise() { lock.lock(); raised = true; lock.unlock() }
+        }
+        let stop = Flag()
+        // Each replacement unlinks what it replaces, so nothing piles up.
+        let swapper = Thread {
+            var turn = 0
+            while !stop.isRaised {
+                let regular = root.appendingPathComponent("regular-\(turn)").path
+                let fifo = root.appendingPathComponent("fifo-\(turn)").path
+                FileManager.default.createFile(atPath: regular, contents: Data("a\n".utf8))
+                rename(regular, target)
+                // A pause per swap keeps the churn from slowing every other
+                // suite's file system work; the window is still hit at once.
+                usleep(100)
+                mkfifo(fifo, 0o600)
+                rename(fifo, target)
+                usleep(100)
+                turn += 1
+            }
+        }
+        swapper.start()
+        defer { stop.raise() }
+
+        let entry = GitStatusModel.Entry(path: "swapped.txt", staged: "?", unstaged: "?")
+        let counted = DispatchSemaphore(value: 0)
+        // On its own thread, so a count stuck in `open` shows as a missed
+        // deadline rather than as a test that never ends.
+        let counter = Thread {
+            let end = Date().addingTimeInterval(2)
+            while Date() < end {
+                _ = GitStatusModel.untrackedLineAdditions(for: [entry], in: root.path)
+            }
+            counted.signal()
+        }
+        counter.start()
+        // Waited for off the shared pool, which this test must not hold.
+        let finished = await withCheckedContinuation { continuation in
+            Thread { continuation.resume(returning: counted.wait(timeout: .now() + 20)) }.start()
+        }
+        #expect(finished == .success, "a count was held by the FIFO")
     }
 
     /// A repository with no commit yet reports `(initial)`, which is not an

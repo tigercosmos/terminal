@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 
 /// Native lifecycle integrations for agent CLIs whose public event surfaces

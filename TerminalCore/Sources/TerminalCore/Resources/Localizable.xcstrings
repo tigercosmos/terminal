@@ -35,6 +35,23 @@
         }
       }
     },
+    "%@ changed while the confirmation was open, so nothing was reverted. Review it and try again." : {
+      "comment" : "Shown when a file changed between confirming a revert and the revert running. The placeholder is the file's path.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認中に %@ が変更されたため、何も元に戻していません。内容を確認してもう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "确认期间 %@ 已更改，因此未还原任何内容。请检查后重试。"
+          }
+        }
+      }
+    },
     "%@ completed" : {
       "comment" : "A Git operation that completed successfully.",
       "localizations" : {
@@ -65,6 +82,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@失败"
+          }
+        }
+      }
+    },
+    "%@ was removed from the index, but its file changed while the revert ran, so it was left where it is. Review it." : {
+      "comment" : "Shown when a revert of a file the comparison target does not have took it out of the index, but the file changed before it could move to the Trash. The placeholder is the file's path.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ はインデックスから削除されましたが、元に戻す処理の実行中にファイルが変更されたため、そのままにしました。内容を確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 已从暂存区移除，但还原期间其文件发生了更改，因此保留在原处。请检查。"
+          }
+        }
+      }
+    },
+    "%@ was restored and %@ was removed from the index, but its file changed while the revert ran, so it was left where it is. Review it." : {
+      "comment" : "Shown when a rename's revert restored the old name and unstaged the new one, but the new name's file changed before it could move to the Trash. The placeholders are the old and new paths.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ は復元され、%@ はインデックスから削除されましたが、元に戻す処理の実行中に後者のファイルが変更されたため、そのままにしました。内容を確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 已恢复，%@ 已从暂存区移除，但还原期间后者的文件发生了更改，因此保留在原处。请检查。"
+          }
+        }
+      }
+    },
+    "%@ was restored, but %@ could not be removed from the index, so it was left as it is: %@" : {
+      "comment" : "Shown when a rename's revert restored the old name but Git then failed to remove the new name from the index. The placeholders are the old path, the new path and Git's error.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ は復元されましたが、%@ をインデックスから削除できなかったため、そのままにしました: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 已恢复，但无法从暂存区移除 %@，因此保持原样：%@"
           }
         }
       }
@@ -1227,6 +1295,40 @@
         }
       }
     },
+    "The SSH command sent more output than Terminal accepts." : {
+      "comment" : "Shown when a command run over ssh for a panel or a remote file wrote more than Terminal reads, and was stopped.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SSH コマンドの出力が Terminal の受け付ける量を超えました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SSH 命令的输出超出了 Terminal 可接受的量。"
+          }
+        }
+      }
+    },
+    "The comparison target changed while the confirmation was open, so nothing was reverted." : {
+      "comment" : "Shown when the branch or commit being compared against changed while a revert was being confirmed.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認中に比較対象が変更されたため、何も元に戻していません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "确认期间比较目标已更改，因此未还原任何内容。"
+          }
+        }
+      }
+    },
     "The remote shell did not report a directory." : {
       "localizations" : {
         "ja" : {
@@ -1239,6 +1341,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "远程 Shell 未报告目录。"
+          }
+        }
+      }
+    },
+    "The remote shell didn’t run Terminal’s command." : {
+      "comment" : "Shown when the remote host's login shell exited without running the command Terminal sent over ssh.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートシェルは Terminal のコマンドを実行しませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "远程 Shell 未运行 Terminal 的命令。"
           }
         }
       }
@@ -1287,6 +1406,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可弹出的贮藏"
+          }
+        }
+      }
+    },
+    "These files changed after you confirmed, so they were left as they are:" : {
+      "comment" : "Shown after discarding changes, above the list of files that changed after the confirmation and were not discarded.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次のファイルは確認後に変更されたため、そのままにしました:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以下文件在你确认后发生了更改，因此保持原样："
           }
         }
       }
@@ -1390,6 +1526,23 @@
         }
       }
     },
+    "Unable to revert %@" : {
+      "comment" : "Shown when a Compare panel revert failed and Git gave no message. The placeholder is the file's path, or a phrase such as “the comparison”.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ を元に戻せませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法还原 %@"
+          }
+        }
+      }
+    },
     "Unstage %@" : {
       "localizations" : {
         "ja" : {
@@ -1418,6 +1571,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消暂存所有更改"
+          }
+        }
+      }
+    },
+    "the comparison" : {
+      "comment" : "Fills the placeholder of “Unable to revert %@” when Git could not read the comparison and said nothing. Lowercase, as it sits inside that sentence.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比較結果"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "比较结果"
+          }
+        }
+      }
+    },
+    "the untracked files" : {
+      "comment" : "Fills the placeholder of “Unable to revert %@” when Git could not list the untracked files and said nothing. Lowercase, as it sits inside that sentence.",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未追跡ファイル"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未跟踪文件"
           }
         }
       }

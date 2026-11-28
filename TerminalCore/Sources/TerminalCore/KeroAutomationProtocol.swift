@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 
 /// JSON values used by the local automation protocol. Keeping the wire model
@@ -465,6 +469,9 @@ public nonisolated final class KeroAutomationSocketServer: @unchecked Sendable {
         _ descriptor: Int32,
         timeout: TimeInterval = 2
     ) throws {
+        // Linux has no `SO_NOSIGPIPE`; its `Darwin.write` passes
+        // `MSG_NOSIGNAL` on every send instead.
+        #if canImport(Darwin)
         var enabled: Int32 = 1
         guard setsockopt(
             descriptor, SOL_SOCKET, SO_NOSIGPIPE,
@@ -474,6 +481,7 @@ public nonisolated final class KeroAutomationSocketServer: @unchecked Sendable {
                 "setsockopt: \(String(cString: strerror(errno)))"
             )
         }
+        #endif
 
         let wholeSeconds = floor(timeout)
         var value = timeval(
@@ -511,7 +519,11 @@ public nonisolated final class KeroAutomationSocketServer: @unchecked Sendable {
         }
 
         let length = MemoryLayout<sa_family_t>.size + bytes.count
+        // Linux's `sockaddr_un` has no length byte; the length travels
+        // separately either way.
+        #if canImport(Darwin)
         value.sun_len = UInt8(length)
+        #endif
         value.sun_family = sa_family_t(AF_UNIX)
         withUnsafeMutablePointer(to: &value.sun_path) { tuple in
             tuple.withMemoryRebound(to: CChar.self, capacity: capacity) { destination in

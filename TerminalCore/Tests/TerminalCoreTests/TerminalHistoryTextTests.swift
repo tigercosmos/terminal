@@ -218,7 +218,7 @@ struct TerminalCaptureFileTests {
 
     @Test func aWellFormedCaptureIsAccepted() throws {
         let (directory, file) = try makeCapture()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
 
         let capture = try #require(TerminalCaptureFile.validated(for: file.path))
         #expect(capture.fileURL.lastPathComponent == "screen.txt")
@@ -229,7 +229,7 @@ struct TerminalCaptureFileTests {
     /// path.
     @Test func aPathIsTrimmedBeforeItIsJudged() throws {
         let (directory, file) = try makeCapture()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         #expect(TerminalCaptureFile.validated(for: "  \(file.path)\n") != nil)
     }
 
@@ -242,7 +242,7 @@ struct TerminalCaptureFileTests {
 
     @Test func aPathThatIsNotARegularFileIsRefused() throws {
         let (directory, file) = try makeCapture()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         // The directory itself, and a file that is not there at all.
         #expect(TerminalCaptureFile.validated(for: directory.path) == nil)
         #expect(TerminalCaptureFile.validated(
@@ -255,7 +255,7 @@ struct TerminalCaptureFileTests {
     /// removed, so the link is refused rather than followed.
     @Test func aSymlinkedCaptureIsRefused() throws {
         let (directory, file) = try makeCapture()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         let link = directory.appendingPathComponent("link.txt")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
         #expect(TerminalCaptureFile.validated(for: link.path) == nil)
@@ -267,7 +267,7 @@ struct TerminalCaptureFileTests {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("loose-\(UUID().uuidString).txt")
         try Data("hello".utf8).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
+        defer { ScratchCleanup.remove(file) }
         #expect(TerminalCaptureFile.validated(for: file.path) == nil)
     }
 
@@ -275,7 +275,7 @@ struct TerminalCaptureFileTests {
     /// be one the backend never created.
     @Test func aCaptureNestedTooDeeplyIsRefused() throws {
         let (directory, _) = try makeCapture()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         let deeper = directory.appendingPathComponent("deeper", isDirectory: true)
         try FileManager.default.createDirectory(at: deeper, withIntermediateDirectories: false)
         let file = deeper.appendingPathComponent("screen.txt")
@@ -287,7 +287,7 @@ struct TerminalCaptureFileTests {
     /// else — a directory that grew a second file is left where it is.
     @Test func removalTakesTheCaptureAndItsDirectoryOnly() throws {
         let (directory, file) = try makeCapture()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         let capture = try #require(TerminalCaptureFile.validated(for: file.path))
         capture.remove()
         #expect(!FileManager.default.fileExists(atPath: file.path))
@@ -296,7 +296,7 @@ struct TerminalCaptureFileTests {
 
     @Test func aDirectoryHoldingSomethingElseSurvivesRemoval() throws {
         let (directory, file) = try makeCapture()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         let other = directory.appendingPathComponent("something-else.txt")
         try Data("keep".utf8).write(to: other)
 

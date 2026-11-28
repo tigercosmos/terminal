@@ -3,7 +3,16 @@
 //  TerminalCore
 //
 
+#if canImport(Combine)
 import Combine
+#else
+import OpenCombine
+#endif
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 import Dispatch
 import Foundation
 
@@ -147,8 +156,14 @@ public final class GitStatusModel: nonisolated ObservableObject {
     @Published public private(set) var rootPath = ""
     /// Where the panel has been pointed, and on which machine.
     @Published public private(set) var panelRoot = PanelRoot.local("")
-    /// Stable canonical repository root, used by the UI to key drafts. It is
-    /// preserved while a cwd change is being resolved inside the same repo.
+    /// Which repository the panel shows, used by the UI to key drafts and to
+    /// pin an action to the repository it was offered for: the canonical
+    /// root, host-qualified, with the Git directory's own identity and, for
+    /// another machine, the whole ssh destination (see
+    /// ``repositoryIdentity(topLevel:gitDirectory:on:)``). Opaque — compare
+    /// it, never show it. It is preserved while a cwd change is being
+    /// resolved inside the same repo, and changes at the refresh after the
+    /// repository is replaced.
     @Published public private(set) var repositoryIdentity = ""
     @Published public private(set) var isRepo = false
     @Published public private(set) var fileDecorations: [String: FileDecoration] = [:]
@@ -508,58 +523,289 @@ public final class GitStatusModel: nonisolated ObservableObject {
         perform(label: String(localized: "Unstage all changes", bundle: .module), commands: [args])
     }
 
-    /// Restores a tracked file from the index, or moves an untracked file to
-    /// the Trash. The UI confirms before calling this.
-    public func discard(_ entry: Entry) {
+    /// A discard as the user is asked about it, and the only thing a discard
+    /// runs from.
+    ///
+    /// Taken when the confirmation is raised: the exact rows, every path the
+    /// discard can overwrite or trash (both names of a worktree rename) with
+    /// its ``GitCompareModel/FileFingerprint`` and its index entry — mode,
+    /// blob and stage from `git ls-files --stage`, or none — and the
+    /// repository, branch and HEAD they were listed on. The index is part of
+    /// it because `git restore --worktree` writes the file from the index:
+    /// a `git update-index --cacheinfo`, or an index swapped in, between the
+    /// answer and the command would otherwise write a blob the user never
+    /// saw over a file that had not changed at all. The question is built
+    /// from ``entries``, so what it names is what runs. ``discard(_:)``
+    /// first checks the rows and the files' metadata against the panel as
+    /// it is now — any change and nothing is discarded — and then, because
+    /// the commands run later on a worker after the repository has been
+    /// re-read, checks each batch of paths again immediately before the
+    /// command that would touch it, file content and index entry both: an
+    /// agent writing in the same tree can land a write in between. A path
+    /// that fails there is left exactly as it is and reported, and the rest
+    /// go ahead.
+    ///
+    /// What no check closes is the instant between the last check of a
+    /// batch and Git acting on it: Git's command line cannot restore a file
+    /// only if it is still what was checked, so a write landing in that
+    /// instant is overwritten, and one landing before a move to the Trash
+    /// goes to the Trash with the file. The batches keep that window to one
+    /// command.
+    ///
+    /// Both platforms' panels go through this, so whether a file may be
+    /// discarded is answered once.
+    nonisolated public struct PreparedDiscard: Sendable {
+        /// One row's discard, or Discard All over the rows listed.
+        public enum Scope: Sendable {
+            case file
+            case all
+        }
+
+        public let scope: Scope
+        /// The rows confirmed, in the panel's order.
+        public let entries: [Entry]
+        /// The canonical repository root the paths are relative to.
+        public let repositoryRoot: String
+        public let branch: String?
+        public let headOID: String?
+        let fingerprint: GitCompareModel.FileFingerprint
+        /// Each path's index entries as `git ls-files --stage` listed them
+        /// (empty for a path not in the index); nil when the index could not
+        /// be read, which nothing is discarded on.
+        let index: [String: [String]]?
+
+        public var count: Int { entries.count }
+
+        /// What the panel knows when a discard is asked for, before any file
+        /// is looked at. ``prepare()`` reads the file system and the index —
+        /// a Git process — so a caller with many rows, a Discard All of
+        /// generated files, a slow mount, can take it off the main thread.
+        nonisolated public struct Request: Sendable {
+            let scope: Scope
+            let entries: [Entry]
+            let repositoryRoot: String
+            let branch: String?
+            let headOID: String?
+            let directory: GitDirectory
+
+            public func prepare() -> PreparedDiscard {
+                let paths = PreparedDiscard.paths(of: entries)
+                return PreparedDiscard(
+                    scope: scope, entries: entries, repositoryRoot: repositoryRoot,
+                    branch: branch, headOID: headOID,
+                    fingerprint: .of(paths, in: repositoryRoot),
+                    index: GitStatusModel.indexEntries(of: paths, in: directory)
+                )
+            }
+        }
+
+        /// Every path discarding `entries` can write: each row's own, and
+        /// the old name a worktree rename's discard restores.
+        static func paths(of entries: [Entry]) -> [String] {
+            entries.flatMap { entry in
+                [entry.path] + (entry.isWorktreeRename ? entry.origPath.map { [$0] } ?? [] : [])
+            }
+        }
+    }
+
+    /// How many paths one `git ls-files` is handed, so a Discard All of
+    /// thousands of files never runs into the length of a command line.
+    nonisolated static let indexReadBatchSize = 512
+
+    /// The index entries of exactly `paths` — each as `mode blob stage`, in
+    /// Git's order; none for a path the index does not have — or nil when
+    /// Git could not answer. A directory's own path has none of its files'
+    /// entries: they are keyed by their own paths.
+    nonisolated static func indexEntries(of paths: [String], in directory: GitDirectory) -> [String: [String]]? {
+        var entries = Dictionary(paths.map { ($0, [String]()) }, uniquingKeysWith: { first, _ in first })
+        var start = paths.startIndex
+        while start < paths.endIndex {
+            let end = paths.index(start, offsetBy: indexReadBatchSize, limitedBy: paths.endIndex) ?? paths.endIndex
+            let run = GitCommand.runData(
+                ["--literal-pathspecs", "ls-files", "--stage", "-z", "--"] + paths[start..<end], in: directory
+            )
+            guard run.status == 0 else { return nil }
+            for record in GitCommand.records(run.stdout) where !record.text.isEmpty {
+                // `<mode> <blob> <stage>\t<path>`. A record that is not UTF-8
+                // names no path asked about, so it is passed over.
+                guard let text = record.exact, let tab = text.firstIndex(of: "\t") else { continue }
+                let path = String(text[text.index(after: tab)...])
+                if entries[path] != nil { entries[path]?.append(String(text[..<tab])) }
+            }
+            start = end
+        }
+        return entries
+    }
+
+    /// Asked on the worker, for a repository-relative path, right before the
+    /// move that would trash it; see ``PreparedDiscard``.
+    private typealias PathGuard = @Sendable (_ relativePath: String) -> Bool
+
+    /// Asked on the worker, for one batch of repository-relative paths,
+    /// right before the Git command that would write them: the ones still
+    /// as confirmed, file and index entry, in order, and the rest.
+    private typealias BatchGuard = @Sendable (_ relativePaths: [String]) -> (kept: [String], skipped: [String])
+
+    /// How many paths a discard checks before running the command for them.
+    /// The batch is the window a write can land in unseen, so it is small;
+    /// each batch costs one more Git process, so it is not one.
+    nonisolated static let discardBatchSize = 64
+
+    /// The discard of one changed row, for its confirmation; nil when the
+    /// row is no longer a change this panel can discard.
+    public func prepareDiscard(_ entry: Entry) -> PreparedDiscard? {
+        discardRequest(.file, [entry])?.prepare()
+    }
+
+    /// Discard All over exactly `entries`, for its confirmation.
+    public func prepareDiscardAll(_ entries: [Entry]) -> PreparedDiscard? {
+        discardAllRequest(entries)?.prepare()
+    }
+
+    /// Discard All's request, to ``PreparedDiscard/Request/prepare()`` off
+    /// the main thread.
+    public func discardAllRequest(_ entries: [Entry]) -> PreparedDiscard.Request? {
+        discardRequest(.all, entries)
+    }
+
+    /// One row's request, the same way: preparing it asks Git for the
+    /// row's index entry, a process the main thread need not wait for.
+    public func discardRequest(_ entry: Entry) -> PreparedDiscard.Request? {
+        discardRequest(.file, [entry])
+    }
+
+    private func discardRequest(_ scope: PreparedDiscard.Scope, _ entries: [Entry]) -> PreparedDiscard.Request? {
+        guard isEditable, isRepo, !entries.isEmpty, entries.allSatisfy(isListedChange) else { return nil }
+        return PreparedDiscard.Request(
+            scope: scope, entries: entries, repositoryRoot: repoRoot, branch: branch, headOID: headOID,
+            directory: rootDirectory.directory(repoRoot)
+        )
+    }
+
+    /// Whether `prepared` still describes the panel: the same repository,
+    /// branch and HEAD, every row still listed as it was, its index read,
+    /// and every file's metadata still what it was when the confirmation
+    /// was raised. Content and index entries are compared on the worker,
+    /// right before each command (see ``PreparedDiscard``): here, on the
+    /// main thread, reading every file of a Discard All in full would stall
+    /// the window.
+    public func isCurrent(_ prepared: PreparedDiscard) -> Bool {
+        guard isEditable, isRepo, repoRoot == prepared.repositoryRoot,
+              prepared.fingerprint.root == prepared.repositoryRoot, prepared.index != nil,
+              branch == prepared.branch, headOID == prepared.headOID else { return false }
+        let listed = Dictionary(changedEntries.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        return prepared.entries.allSatisfy { isCurrent($0) && listed[$0.path] == $0 }
+            && prepared.fingerprint.changedPath(readingContent: false) == nil
+    }
+
+    private func isListedChange(_ entry: Entry) -> Bool {
+        isCurrent(entry) && changedEntries.contains(entry)
+    }
+
+    /// Runs a confirmed discard: restores tracked files from the index and
+    /// moves untracked ones to the Trash, re-checking each file right before
+    /// it is touched (see ``PreparedDiscard``). Refused whole when anything
+    /// it was prepared from has changed since.
+    public func discard(_ prepared: PreparedDiscard) {
+        discard(prepared, beforeChecking: nil)
+    }
+
+    /// `beforeChecking` runs on the worker before each path's check; tests
+    /// land a write there, where the panel's own check cannot see it.
+    func discard(_ prepared: PreparedDiscard, beforeChecking: (@Sendable (String) -> Void)?) {
+        guard isCurrent(prepared), let index = prepared.index else {
+            cancelStaleDiscard()
+            return
+        }
+        let fingerprint = prepared.fingerprint
+        let directory = rootDirectory.directory(prepared.repositoryRoot)
+        let isUnchanged: PathGuard = { path in
+            beforeChecking?(path)
+            return fingerprint.isUnchanged(path)
+        }
+        // The files first, then the index once for those still unchanged:
+        // the last thing read before the command is what it restores from.
+        let isBatchUnchanged: BatchGuard = { paths in
+            let files = paths.filter(isUnchanged)
+            let live = files.isEmpty ? [:] : Self.indexEntries(of: files, in: directory)
+            let kept = files.filter { path in live?[path].map { $0 == index[path] } ?? false }
+            let keptPaths = Set(kept)
+            return (kept, paths.filter { !keptPaths.contains($0) })
+        }
+        switch prepared.scope {
+        case .file:
+            guard prepared.entries.count == 1, let entry = prepared.entries.first else {
+                cancelStaleDiscard()
+                return
+            }
+            discard(entry, guardedBy: isUnchanged, isBatchUnchanged)
+        case .all:
+            discardChanges(prepared.entries, guardedBy: isUnchanged, isBatchUnchanged)
+        }
+    }
+
+    private func discard(
+        _ entry: Entry, guardedBy isUnchanged: @escaping PathGuard, _ isBatchUnchanged: @escaping BatchGuard
+    ) {
         guard validate(entry) else { return }
         if entry.isIntentToAdd {
             perform(
                 label: String(localized: "Remove intent-to-add for \(entry.fileName)", bundle: .module),
                 commands: [[
                     "--literal-pathspecs", "rm", "--cached", "-f", "--", entry.path,
-                ]]
-            ) { [weak self] success in
-                guard success else { return }
-                self?.trash(
-                    paths: [entry.path],
-                    label: String(localized: "Move \(entry.fileName) to Trash", bundle: .module),
-                    completedBefore: String(localized: "Removed the intent-to-add index entry.", bundle: .module)
-                )
-            }
+                ]],
+                guardedBy: isBatchUnchanged,
+                discardCompletion: { [weak self] success, skipped in
+                    guard success, skipped.isEmpty else { return }
+                    self?.trash(
+                        paths: [entry.path],
+                        label: String(localized: "Move \(entry.fileName) to Trash", bundle: .module),
+                        completedBefore: String(localized: "Removed the intent-to-add index entry.", bundle: .module),
+                        guardedBy: isUnchanged
+                    )
+                }
+            )
         } else if entry.isUntracked || entry.isWorktreeCopy {
             trash(
                 paths: [entry.path],
-                label: String(localized: "Move \(entry.fileName) to Trash", bundle: .module)
+                label: String(localized: "Move \(entry.fileName) to Trash", bundle: .module),
+                guardedBy: isUnchanged
             )
         } else if entry.isWorktreeRename, let original = entry.origPath {
             perform(
                 label: String(localized: "Restore \((original as NSString).lastPathComponent)", bundle: .module),
-                commands: [["--literal-pathspecs", "restore", "--worktree", "--", original]]
-            ) { [weak self] success in
-                guard success else { return }
-                self?.trash(
-                    paths: [entry.path],
-                    label: String(localized: "Move \(entry.fileName) to Trash", bundle: .module),
-                    completedBefore: String(localized: "Restored \((original as NSString).lastPathComponent).", bundle: .module)
-                )
-            }
+                commands: [["--literal-pathspecs", "restore", "--worktree", "--", original]],
+                guardedBy: isBatchUnchanged,
+                discardCompletion: { [weak self] success, skipped in
+                    // The two halves go together: with the old name left alone,
+                    // trashing the new one would lose the rename's content from
+                    // the tree instead of undoing it.
+                    guard success, skipped.isEmpty else { return }
+                    self?.trash(
+                        paths: [entry.path],
+                        label: String(localized: "Move \(entry.fileName) to Trash", bundle: .module),
+                        completedBefore: String(localized: "Restored \((original as NSString).lastPathComponent).", bundle: .module),
+                        guardedBy: isUnchanged
+                    )
+                }
+            )
         } else {
             perform(
                 label: String(localized: "Discard changes in \(entry.fileName)", bundle: .module),
-                commands: [["--literal-pathspecs", "restore", "--worktree", "--", entry.path]]
+                commands: [["--literal-pathspecs", "restore", "--worktree", "--", entry.path]],
+                guardedBy: isBatchUnchanged
             )
         }
     }
 
-    /// Discards every worktree change. Tracked files are restored and
-    /// untracked files are moved to the Trash. The UI confirms first.
-    func discardAllChanges() {
-        discardChanges(changedEntries)
-    }
-
     /// Discards only the confirmed snapshot. This prevents new files written
-    /// by an agent while the dialog is open from joining a bulk destructive action.
-    public func discardChanges(_ entries: [Entry]) {
+    /// by an agent while the dialog is open from joining a bulk destructive
+    /// action; the guards leave alone one written, or an index entry
+    /// changed, after the answer and before its batch's check (see
+    /// ``PreparedDiscard`` for the instant they cannot close).
+    private func discardChanges(
+        _ entries: [Entry], guardedBy isUnchanged: @escaping PathGuard, _ isBatchUnchanged: @escaping BatchGuard
+    ) {
         guard !entries.isEmpty else { return }
         guard entries.allSatisfy(isCurrent) else {
             cancelStaleDiscard()
@@ -568,7 +814,8 @@ public final class GitStatusModel: nonisolated ObservableObject {
         let intentToAdd = entries.filter(\.isIntentToAdd)
         let moved = entries.filter { $0.isWorktreeRename || $0.isWorktreeCopy }
         let untracked = entries.filter(\.isUntracked).map(\.path) + moved.map(\.path)
-        let renamedOriginals = moved.filter(\.isWorktreeRename).compactMap(\.origPath)
+        let renames = moved.filter(\.isWorktreeRename)
+        let renamedOriginals = renames.compactMap(\.origPath)
         let tracked = entries.filter {
             !$0.isUntracked && !$0.isWorktreeRename && !$0.isWorktreeCopy
         }.map(\.path) + renamedOriginals
@@ -585,28 +832,80 @@ public final class GitStatusModel: nonisolated ObservableObject {
         guard !commands.isEmpty || !untracked.isEmpty else { return }
 
         if commands.isEmpty {
-            trash(paths: untracked, label: String(localized: "Move untracked files to Trash", bundle: .module))
+            trash(
+                paths: untracked, label: String(localized: "Move untracked files to Trash", bundle: .module),
+                guardedBy: isUnchanged
+            )
         } else {
-            var completedSteps: [String] = []
-            if !tracked.isEmpty {
-                completedSteps.append(
-                    String(localized: "Restored \(tracked.count) tracked paths.", bundle: .module)
-                )
-            }
-            if !intentToAdd.isEmpty {
-                completedSteps.append(
-                    String(localized: "Removed \(intentToAdd.count) intent-to-add index entries.", bundle: .module)
-                )
-            }
-            perform(label: String(localized: "Discard all changes", bundle: .module), commands: commands) { [weak self] success in
-                guard success, !untracked.isEmpty else { return }
-                self?.trash(
-                    paths: untracked,
-                    label: String(localized: "Finish discarding all changes", bundle: .module),
-                    completedBefore: completedSteps.joined(separator: "\n")
-                )
-            }
+            perform(
+                label: String(localized: "Discard all changes", bundle: .module), commands: commands,
+                guardedBy: isBatchUnchanged,
+                discardCompletion: { [weak self] success, skipped in
+                    guard let self, success else { return }
+                    let left = Set(skipped)
+                    // A rename whose old name was left alone keeps its new one
+                    // too, and an intent-to-add entry still in the index keeps
+                    // its file: half an undo is not one.
+                    let kept = renames.filter { $0.origPath.map(left.contains) == true }.map(\.path)
+                        + intentToAdd.map(\.path).filter(left.contains)
+                    let keptPaths = Set(kept)
+                    let remaining = untracked.filter { !keptPaths.contains($0) }
+                    var completedSteps: [String] = []
+                    let restored = tracked.filter { !left.contains($0) }.count
+                    if restored > 0 {
+                        completedSteps.append(
+                            String(localized: "Restored \(restored) tracked paths.", bundle: .module)
+                        )
+                    }
+                    let removed = intentToAdd.filter { !left.contains($0.path) }.count
+                    if removed > 0 {
+                        completedSteps.append(
+                            String(localized: "Removed \(removed) intent-to-add index entries.", bundle: .module)
+                        )
+                    }
+                    let unreported = kept.filter { !left.contains($0) }
+                    guard !remaining.isEmpty else {
+                        // Nothing left to trash; the command's own result already
+                        // names what it skipped, but not what was kept with it.
+                        if !unreported.isEmpty { self.reportSkipped(skipped + unreported) }
+                        return
+                    }
+                    self.trash(
+                        paths: remaining,
+                        label: String(localized: "Finish discarding all changes", bundle: .module),
+                        completedBefore: completedSteps.joined(separator: "\n"),
+                        skippedBefore: skipped + unreported,
+                        guardedBy: isUnchanged
+                    )
+                }
+            )
         }
+    }
+
+    /// What a discard says about the files it left alone.
+    private nonisolated static func skippedMessage(_ paths: [String]) -> String {
+        String(localized: "These files changed after you confirmed, so they were left as they are:", bundle: .module)
+            + "\n" + nameLines(paths)
+    }
+
+    /// `paths` one to a line, each name shown as one line: a report's lines
+    /// are its structure, and a name holding a newline — `safe\nMoved to
+    /// Trash: important` — would otherwise add lines of its own, which
+    /// neither platform could tell from the report's.
+    nonisolated static func nameLines(_ paths: [String]) -> String {
+        paths.map(UntrustedText.singleLine).joined(separator: "\n")
+    }
+
+    /// Turns the operation that just finished into a report of the files a
+    /// discard left alone: something the user has to look at, so a failure.
+    private func reportSkipped(_ paths: [String]) {
+        guard let finished = operation, !finished.isRunning else { return }
+        let message = Self.skippedMessage(paths)
+        lastError = message
+        operation = Operation(
+            id: finished.id, label: finished.label, state: .failed(exitCode: -1),
+            output: message, startedAt: finished.startedAt, finishedAt: finished.finishedAt
+        )
     }
 
     public func cancelStaleDiscard() {
@@ -691,7 +990,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 : String(localized: "Choose which remote should receive this branch", bundle: .module))
             return
         }
-        perform(label: String(localized: "Publish branch", bundle: .module), commands: [["push", "-u", remote, "HEAD"]])
+        perform(label: String(localized: "Publish branch", bundle: .module), commands: [Self.publishCommand(to: remote)])
     }
 
     public func publish(to remote: String) {
@@ -705,7 +1004,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
         }
         perform(
             label: String(localized: "Publish branch to \(remote)", bundle: .module),
-            commands: [["push", "-u", remote, "HEAD"]]
+            commands: [Self.publishCommand(to: remote)]
         )
     }
 
@@ -727,8 +1026,16 @@ public final class GitStatusModel: nonisolated ObservableObject {
                     : String(localized: "Choose which remote should receive this branch", bundle: .module))
                 return
             }
-            perform(label: String(localized: "Publish branch", bundle: .module), commands: [["push", "-u", remote, "HEAD"]])
+            perform(label: String(localized: "Publish branch", bundle: .module), commands: [Self.publishCommand(to: remote)])
         }
+    }
+
+    /// Publishes the current branch to `remote`. The remote's name comes from
+    /// the repository's config, where nothing stops it being spelled
+    /// `--receive-pack=<command>` — which `git push` would run. After `--` it
+    /// can only be the repository argument.
+    private static func publishCommand(to remote: String) -> [String] {
+        ["push", "-u", "--", remote, "HEAD"]
     }
 
     // MARK: - Branches, stash, and repository setup
@@ -740,7 +1047,10 @@ public final class GitStatusModel: nonisolated ObservableObject {
         }
         perform(
             label: String(localized: "Switch to \(name)", bundle: .module),
-            commands: [["switch", name]],
+            // A branch name is the repository's own text, and `packed-refs`
+            // can hold one spelled `--detach`: `--end-of-options` keeps it a
+            // branch to switch to rather than an option to obey.
+            commands: [["switch", "--end-of-options", name]],
             completion: completion
         )
     }
@@ -825,7 +1135,9 @@ public final class GitStatusModel: nonisolated ObservableObject {
         directory: String? = nil,
         requiresStableHead: Bool = true,
         requiresStableUpstream: Bool = false,
-        completion: (@MainActor (Bool) -> Void)? = nil
+        guardedBy batchGuard: BatchGuard? = nil,
+        completion: (@MainActor (Bool) -> Void)? = nil,
+        discardCompletion: (@MainActor (_ success: Bool, _ skipped: [String]) -> Void)? = nil
     ) {
         guard validateEditable(completion: completion) else { return }
         if directory == nil && !isRepo {
@@ -877,7 +1189,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                         )
                     }
                     if requiresStableHead {
-                        let liveStatus = GitCommand.run(
+                        let liveStatus = GitCommand.runData(
                             ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=no"],
                             in: validationRoot.directory(expectedRepositoryRoot)
                         )
@@ -898,7 +1210,8 @@ public final class GitStatusModel: nonisolated ObservableObject {
                     }
                 }
 
-                for args in commands {
+                var skipped: [String] = []
+                func runGit(_ args: [String]) -> Bool {
                     transcript.append("$ git " + Self.displayCommand(args))
                     // The user asked for this command, so the repository's own
                     // hooks (pre-commit, post-checkout, …) must run normally.
@@ -910,17 +1223,46 @@ public final class GitStatusModel: nonisolated ObservableObject {
                         .filter { !$0.isEmpty }
                         .joined(separator: "\n")
                     if !text.isEmpty { transcript.append(text) }
-                    if run.status != 0 {
+                    guard run.status == 0 else {
                         let fallback = String(localized: "Git command failed", bundle: .module)
                         failureCode = run.status
                         failureMessage = text.isEmpty ? fallback : text
-                        break
+                        return false
+                    }
+                    return true
+                }
+
+                commands: for args in commands {
+                    guard let batchGuard, let separator = args.firstIndex(of: "--") else {
+                        guard runGit(args) else { break }
+                        continue
+                    }
+                    // Every path after `--` is re-checked, file and index
+                    // entry, right before the command that would overwrite
+                    // it; see `PreparedDiscard`. In batches, each run as soon
+                    // as it is checked: checking every path of a large
+                    // Discard All before one command left the first file
+                    // checked open to a write for as long as thousands of
+                    // later checks took.
+                    let options = Array(args[...separator])
+                    let paths = args[args.index(after: separator)...]
+                    var start = paths.startIndex
+                    while start < paths.endIndex {
+                        let end = paths.index(start, offsetBy: Self.discardBatchSize, limitedBy: paths.endIndex)
+                            ?? paths.endIndex
+                        let checked = batchGuard(Array(paths[start..<end]))
+                        let kept = checked.kept
+                        skipped += checked.skipped
+                        start = end
+                        guard !kept.isEmpty else { continue }
+                        guard runGit(options + kept) else { break commands }
                     }
                 }
                 return CommandBatchResult(
                     output: transcript.joined(separator: "\n"),
                     failureCode: failureCode,
-                    failureMessage: failureMessage
+                    failureMessage: failureMessage,
+                    skipped: skipped
                 )
             }.value
 
@@ -933,6 +1275,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 // success-only follow-ups (for example moving a renamed file
                 // to Trash) must never continue in the newly selected context.
                 completion?(false)
+                discardCompletion?(false, batch.skipped)
                 self.refresh()
                 return
             }
@@ -948,6 +1291,21 @@ public final class GitStatusModel: nonisolated ObservableObject {
                     finishedAt: finishedAt
                 )
                 completion?(false)
+                discardCompletion?(false, batch.skipped)
+            } else if !batch.skipped.isEmpty {
+                // What ran ran; what was left alone needs the user's eyes.
+                let message = Self.skippedMessage(batch.skipped)
+                self.lastError = message
+                self.operation = Operation(
+                    id: operationID,
+                    label: label,
+                    state: .failed(exitCode: -1),
+                    output: [batch.output, message].filter { !$0.isEmpty }.joined(separator: "\n"),
+                    startedAt: self.operation?.startedAt ?? finishedAt,
+                    finishedAt: finishedAt
+                )
+                completion?(true)
+                discardCompletion?(true, batch.skipped)
             } else {
                 self.lastError = nil
                 self.operation = Operation(
@@ -961,6 +1319,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                     finishedAt: finishedAt
                 )
                 completion?(true)
+                discardCompletion?(true, [])
             }
             self.refresh()
         }
@@ -986,7 +1345,10 @@ public final class GitStatusModel: nonisolated ObservableObject {
         completion?(false)
     }
 
-    private func trash(paths: [String], label: String, completedBefore: String? = nil) {
+    private func trash(
+        paths: [String], label: String, completedBefore: String? = nil,
+        skippedBefore: [String] = [], guardedBy pathGuard: PathGuard? = nil
+    ) {
         guard validateEditable() else { return }
         guard !paths.isEmpty, !isBusy else { return }
         let base = URL(fileURLWithPath: repoRoot, isDirectory: true)
@@ -1009,11 +1371,11 @@ public final class GitStatusModel: nonisolated ObservableObject {
             let result = await Task.detached(priority: .userInitiated) {
                 guard Self.resolveRepositoryRoot(in: validationRoot) == expectedRepositoryRoot else {
                     return TrashResult(
-                        moved: [],
+                        moved: [], skipped: [],
                         failure: String(localized: "Repository changed before the file action could run. Review the current changes and try again.", bundle: .module)
                     )
                 }
-                let liveStatus = GitCommand.run(
+                let liveStatus = GitCommand.runData(
                     ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=no"],
                     in: validationRoot.directory(expectedRepositoryRoot)
                 )
@@ -1022,24 +1384,29 @@ public final class GitStatusModel: nonisolated ObservableObject {
                       live.headOID == expectedHeadOID,
                       live.branch == expectedBranch else {
                     return TrashResult(
-                        moved: [],
+                        moved: [], skipped: [],
                         failure: String(localized: "Branch or HEAD changed before the file action could run. Review the current changes and try again.", bundle: .module)
                     )
                 }
                 var moved: [String] = []
+                var skipped: [String] = []
                 var failure: String?
                 for path in paths {
+                    let url = base.appendingPathComponent(path)
+                    // Immediately before the move, per file; see `PreparedDiscard`.
+                    if let pathGuard, !pathGuard(path) {
+                        skipped.append(path)
+                        continue
+                    }
                     do {
-                        try FileManager.default.trashItem(
-                            at: base.appendingPathComponent(path), resultingItemURL: nil
-                        )
+                        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
                         moved.append(path)
                     } catch {
                         failure = error.localizedDescription
                         break
                     }
                 }
-                return TrashResult(moved: moved, failure: failure)
+                return TrashResult(moved: moved, skipped: skipped, failure: failure)
             }.value
 
             guard let self, self.runningOperationID == operationID else { return }
@@ -1051,13 +1418,15 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 return
             }
             let finishedAt = Date()
+            let skipped = skippedBefore + result.skipped
+            let skippedNote = skipped.isEmpty ? "" : "\n\n" + Self.skippedMessage(skipped)
             if let failure = result.failure {
                 let completedResult = completedBefore.map { $0 + "\n" } ?? ""
                 let partialResult = result.moved.isEmpty
                     ? ""
                     : "\n\n" + String(localized: "Moved to Trash before the failure:", bundle: .module) + "\n"
-                        + result.moved.joined(separator: "\n")
-                let output = completedResult + failure + partialResult
+                        + Self.nameLines(result.moved)
+                let output = completedResult + failure + partialResult + skippedNote
                 self.lastError = result.moved.isEmpty
                     ? completedResult + failure
                     : completedResult + String(
@@ -1068,11 +1437,25 @@ public final class GitStatusModel: nonisolated ObservableObject {
                     output: output, startedAt: self.operation?.startedAt ?? finishedAt,
                     finishedAt: finishedAt
                 )
+            } else if !skipped.isEmpty {
+                let message = Self.skippedMessage(skipped)
+                let moved = result.moved.isEmpty
+                    ? nil
+                    : String(localized: "Moved to Trash:", bundle: .module) + "\n"
+                        + Self.nameLines(result.moved)
+                self.lastError = message
+                self.operation = Operation(
+                    id: operationID, label: label, state: .failed(exitCode: -1),
+                    output: [completedBefore, moved, message].compactMap { $0 }
+                        .filter { !$0.isEmpty }.joined(separator: "\n"),
+                    startedAt: self.operation?.startedAt ?? finishedAt,
+                    finishedAt: finishedAt
+                )
             } else {
                 let output = [
                     completedBefore,
                     String(localized: "Moved to Trash:", bundle: .module) + "\n"
-                        + result.moved.joined(separator: "\n"),
+                        + Self.nameLines(result.moved),
                 ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
                 self.operation = Operation(
                     id: operationID, label: label, state: .succeeded,
@@ -1089,10 +1472,14 @@ public final class GitStatusModel: nonisolated ObservableObject {
         public let output: String
         let failureCode: Int32?
         let failureMessage: String?
+        /// Paths a discard left alone because they changed after it was
+        /// confirmed.
+        var skipped: [String] = []
     }
 
     private nonisolated struct TrashResult: Sendable {
         let moved: [String]
+        let skipped: [String]
         let failure: String?
     }
 
@@ -1111,11 +1498,13 @@ public final class GitStatusModel: nonisolated ObservableObject {
         let safeCharacters = CharacterSet.alphanumerics.union(
             CharacterSet(charactersIn: "_@%+=:,./-")
         )
+        // Each argument shown on one line: a path holding a newline would
+        // otherwise start a line of the transcript that reads as Git's.
         return args.map { arg in
             guard arg.isEmpty || arg.unicodeScalars.contains(where: { !safeCharacters.contains($0) }) else {
                 return arg
             }
-            return "'" + arg.replacingOccurrences(of: "'", with: "'\\''") + "'"
+            return "'" + UntrustedText.singleLine(arg.replacingOccurrences(of: "'", with: "'\\''")) + "'"
         }.joined(separator: " ")
     }
 
@@ -1205,10 +1594,13 @@ public final class GitStatusModel: nonisolated ObservableObject {
         lineAdditions = result.lineAdditions
         lineDeletions = result.lineDeletions
         topLevel = result.topLevel
-        // Host-qualified: the same path names a different repository on a
-        // different machine, and this is what the panel keys a commit message
-        // draft to.
-        repositoryIdentity = GitDirectory(result.topLevel, on: remote).displayPath
+        // Host-qualified and bound to the Git directory: the same path names
+        // a different repository on a different machine, or after it was
+        // replaced, and this is what the panel keys a commit message draft
+        // and every pinned action to.
+        repositoryIdentity = result.identity.isEmpty
+            ? Self.repositoryIdentity(topLevel: result.topLevel, gitDirectory: "", on: remote)
+            : result.identity
         if result.loadedDetails {
             branches = result.branches
             defaultBranch = result.defaultBranch
@@ -1257,6 +1649,8 @@ public final class GitStatusModel: nonisolated ObservableObject {
         var lineAdditions = 0
         var lineDeletions = 0
         var topLevel = ""
+        /// See ``GitStatusModel/repositoryIdentity(topLevel:gitDirectory:on:)``.
+        var identity = ""
         public var entries: [Entry] = []
         var ignoredPaths: Set<String> = []
         var branches: [String] = []
@@ -1297,6 +1691,17 @@ public final class GitStatusModel: nonisolated ObservableObject {
             }
             return GitCommand.run(args, in: directory, timeout: remaining)
         }
+        // For the answers made of records: decoded one record at a time, so a
+        // single file or branch name that is not UTF-8 leaves out only itself.
+        func statusGitData(
+            _ args: [String], in directory: GitDirectory
+        ) -> (status: Int32, stdout: Data, stderr: String) {
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else {
+                return (GitCommand.timedOutStatus, Data(), timeoutMessage)
+            }
+            return GitCommand.runData(args, in: directory, timeout: remaining)
+        }
 
         let top = statusGit(["rev-parse", "--show-toplevel"], in: root)
         guard top.status == 0 else {
@@ -1316,7 +1721,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
             return .failed(String(localized: "Git returned an empty repository path.", bundle: .module))
         }
         let repoRoot = root.directory(resolvedRoot)
-        let status = statusGit(
+        let status = statusGitData(
             [
                 "status", "--porcelain=v2", "--branch", "-z",
                 "--untracked-files=all", "--ignored=matching",
@@ -1326,7 +1731,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
         guard status.status == 0 else {
             return .failed(
                 gitFailureMessage(
-                    status,
+                    (status.status, String(decoding: status.stdout, as: UTF8.self), status.stderr),
                     fallback: String(localized: "Unable to read Git status.", bundle: .module)
                 )
             )
@@ -1334,14 +1739,19 @@ public final class GitStatusModel: nonisolated ObservableObject {
         var result = parseStatus(status.stdout)
         result.topLevel = resolvedRoot
 
-        let diff = statusGit(
+        // `--no-ext-diff --no-textconv`: Git does not run a repository's diff
+        // driver or textconv program for `--numstat` today, and a read the
+        // panel makes on every refresh must not start to if that changes.
+        let diff = statusGitData(
             result.hasHead
-                ? ["diff", "--numstat", "HEAD", "--"]
-                : ["diff", "--numstat", "--cached", "--"],
+                ? ["diff", "--no-ext-diff", "--no-textconv", "--numstat", "HEAD", "--"]
+                : ["diff", "--no-ext-diff", "--no-textconv", "--numstat", "--cached", "--"],
             in: repoRoot
         )
         if diff.status == 0 {
-            let totals = parseNumstat(diff.stdout)
+            // Decoded leniently: only the two numeric columns are read, so a
+            // path that is not UTF-8 cannot cost the totals of every other.
+            let totals = parseNumstat(String(decoding: diff.stdout, as: UTF8.self))
             result.lineAdditions = totals.additions
             result.lineDeletions = totals.deletions
         }
@@ -1349,9 +1759,11 @@ public final class GitStatusModel: nonisolated ObservableObject {
         // the initial snapshot; add any edits made after staging as a second
         // layer so the toolbar still reflects all pending work.
         if !result.hasHead {
-            let unstaged = statusGit(["diff", "--numstat", "--"], in: repoRoot)
+            let unstaged = statusGitData(
+                ["diff", "--no-ext-diff", "--no-textconv", "--numstat", "--"], in: repoRoot
+            )
             if unstaged.status == 0 {
-                let totals = parseNumstat(unstaged.stdout)
+                let totals = parseNumstat(String(decoding: unstaged.stdout, as: UTF8.self))
                 result.lineAdditions += totals.additions
                 result.lineDeletions += totals.deletions
             }
@@ -1370,16 +1782,16 @@ public final class GitStatusModel: nonisolated ObservableObject {
 
         result.loadedDetails = true
 
-        let refs = statusGit(
+        let refs = statusGitData(
             ["for-each-ref", "--format=%(refname:short)", "refs/heads"], in: repoRoot
         )
         if refs.status == 0 {
-            result.branches = refs.stdout.split(separator: "\n").map(String.init).sorted()
+            result.branches = GitCommand.names(refs.stdout).sorted()
         }
 
-        let remoteRun = statusGit(["remote"], in: repoRoot)
+        let remoteRun = statusGitData(["remote"], in: repoRoot)
         if remoteRun.status == 0 {
-            result.remotes = remoteRun.stdout.split(separator: "\n").map(String.init).sorted()
+            result.remotes = GitCommand.names(remoteRun.stdout).sorted()
         }
 
         // A clone records its remote's default branch as a symbolic HEAD.
@@ -1402,7 +1814,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
 
         // One past the page, so the answer to "is there more?" costs nothing
         // extra. `-z` because the file rows carry repository-authored paths.
-        let log = statusGit([
+        let log = statusGitData([
             "log", "-n", "\(recentCommitLimit + 1)", "--decorate=short",
             "--pretty=format:%x1e%H%x1f%h%x1f%s%x1f%an%x1f%ct%x1f%P%x1f%D",
             "--name-status", "-z",
@@ -1421,13 +1833,43 @@ public final class GitStatusModel: nonisolated ObservableObject {
         }
 
         let gitDir = statusGit(["rev-parse", "--absolute-git-dir"], in: repoRoot)
-        if gitDir.status == 0 {
-            let path = strippingTrailingLineEnding(gitDir.stdout)
+        let gitDirPath = gitDir.status == 0 ? strippingTrailingLineEnding(gitDir.stdout) : ""
+        result.identity = repositoryIdentity(topLevel: resolvedRoot, gitDirectory: gitDirPath, on: root.remote)
+        let remaining = deadline.timeIntervalSinceNow
+        if gitDir.status == 0, remaining > 0 {
+            // Under the same deadline: on a remote repository this is one
+            // more round trip.
             result.repositoryOperation = detectRepositoryOperation(
-                gitDirectory: root.directory(path)
+                gitDirectory: root.directory(gitDirPath), timeout: remaining
             )
         }
         return .repository(result)
+    }
+
+    /// What tells one repository from another, for ``repositoryIdentity``:
+    /// the top level, host-qualified, and the repository's own Git
+    /// directory. A path alone compares equal for a repository replaced at
+    /// that path — re-cloned, re-initialized, its `.git` swapped — and for
+    /// two ssh logins to one host and path, so an action pinned to the one
+    /// would run in the other. Here, the Git directory's device and inode
+    /// on this machine, which a replacement does not keep; on another, the
+    /// whole destination ssh is given (user, options, the directory it was
+    /// started from, the agent) and the Git directory's path there. Nothing
+    /// is said for a Git directory that could not be found but that it was
+    /// not.
+    nonisolated static func repositoryIdentity(
+        topLevel: String, gitDirectory: String, on remote: RemoteShellDestination?
+    ) -> String {
+        let shown = GitDirectory(topLevel, on: remote).displayPath
+        guard let remote else {
+            var node = stat()
+            let found = !gitDirectory.isEmpty && stat(gitDirectory, &node) == 0
+            let object = found ? "\(UInt64(truncatingIfNeeded: node.st_dev)):\(UInt64(node.st_ino))" : "?"
+            return [shown, gitDirectory, object].joined(separator: "\u{1F}")
+        }
+        let destination = [remote.destination] + remote.reachOptions
+            + [remote.workingDirectory ?? "", remote.agentSocket ?? ""]
+        return ([shown, gitDirectory] + destination).joined(separator: "\u{1F}")
     }
 
     private nonisolated static func resolveRepositoryRoot(in root: GitDirectory) -> String? {
@@ -1504,7 +1946,18 @@ public final class GitStatusModel: nonisolated ObservableObject {
     /// Parses NUL-delimited porcelain v2. Unlike Git's default quoted output,
     /// this preserves spaces, quotes, tabs, and newlines in file names.
     nonisolated static func parseStatus(_ output: String) -> StatusResult {
-        let records = output.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
+        parseStatus(Data(output.utf8))
+    }
+
+    /// Each record is decoded on its own. A path that is not UTF-8 drops its
+    /// entry — a rename's two records together — and nothing else: decoding
+    /// the whole answer at once made one such name report a clean tree. The
+    /// headers are Git's own ASCII around a branch name, so they are read
+    /// even when the name had to be repaired; that text is shown, never used
+    /// as a path.
+    nonisolated static func parseStatus(_ output: Data) -> StatusResult {
+        let decoded = GitCommand.records(output).filter { !$0.text.isEmpty }
+        let records = decoded.map(\.text)
         var result = StatusResult()
         var index = 0
         // Porcelain v2 can name the same path twice: a file removed from the
@@ -1539,7 +1992,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 }
             } else if record.hasPrefix("1 ") {
                 let fields = record.split(separator: " ", maxSplits: 8)
-                if fields.count == 9, fields[1].count == 2 {
+                if fields.count == 9, fields[1].count == 2, decoded[index].isExact {
                     let xy = Array(fields[1])
                     addEntry(
                         Entry(path: String(fields[8]), staged: xy[0], unstaged: xy[1])
@@ -1550,18 +2003,22 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 if fields.count == 10, fields[1].count == 2, index + 1 < records.count {
                     let xy = Array(fields[1])
                     // With -z, the destination is in this record and the
-                    // original path is the following NUL-delimited token.
-                    addEntry(
-                        Entry(
-                            path: String(fields[9]), staged: xy[0], unstaged: xy[1],
-                            origPath: records[index + 1]
+                    // original path is the following NUL-delimited token —
+                    // consumed even when either fails to decode, so it is
+                    // never read as a record of its own.
+                    if decoded[index].isExact, let original = decoded[index + 1].exact {
+                        addEntry(
+                            Entry(
+                                path: String(fields[9]), staged: xy[0], unstaged: xy[1],
+                                origPath: original
+                            )
                         )
-                    )
+                    }
                     index += 1
                 }
             } else if record.hasPrefix("u ") {
                 let fields = record.split(separator: " ", maxSplits: 10)
-                if fields.count == 11, fields[1].count == 2 {
+                if fields.count == 11, fields[1].count == 2, decoded[index].isExact {
                     let xy = Array(fields[1])
                     addEntry(
                         Entry(
@@ -1570,11 +2027,11 @@ public final class GitStatusModel: nonisolated ObservableObject {
                         )
                     )
                 }
-            } else if record.hasPrefix("? ") {
+            } else if record.hasPrefix("? "), decoded[index].isExact {
                 addEntry(
                     Entry(path: String(record.dropFirst(2)), staged: "?", unstaged: "?")
                 )
-            } else if record.hasPrefix("! ") {
+            } else if record.hasPrefix("! "), decoded[index].isExact {
                 result.ignoredPaths.insert(String(record.dropFirst(2)))
             }
             index += 1
@@ -1618,18 +2075,28 @@ public final class GitStatusModel: nonisolated ObservableObject {
     /// the whole scan to a budget. A file bigger than `maximumBytes` is
     /// skipped outright rather than counted in part, since a partial count
     /// would be wrong rather than merely incomplete.
+    ///
+    /// The paths are untracked files another process may be writing, so what
+    /// is read is decided by what was opened, not by a look at the name
+    /// beforehand: the name is opened once, `O_NONBLOCK` (a FIFO with no
+    /// writer would otherwise hold the status worker in `open`) and
+    /// `O_NOFOLLOW` (a symlink swapped in after the look would have its
+    /// target read), and `fstat` on that descriptor must say regular file
+    /// before a byte is read — the way `readRegularFilePrefix` reads.
     private nonisolated static func textLineCount(
         at url: URL, maximumBytes: Int
     ) -> (lines: Int, bytesRead: Int) {
-        guard let values = try? url.resourceValues(
-            forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]
-        ) else { return (0, 0) }
-        if values.isSymbolicLink == true { return (1, 0) }
-        guard values.isRegularFile == true,
-              let fileSize = values.fileSize,
-              fileSize <= maximumBytes,
-              let handle = try? FileHandle(forReadingFrom: url) else { return (0, 0) }
-        defer { try? handle.close() }
+        var named = stat()
+        guard lstat(url.path, &named) == 0 else { return (0, 0) }
+        if named.st_mode & S_IFMT == S_IFLNK { return (1, 0) }
+        guard named.st_mode & S_IFMT == S_IFREG else { return (0, 0) }
+        let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { return (0, 0) }
+        defer { _ = Darwin.close(descriptor) }
+        var opened = stat()
+        guard fstat(descriptor, &opened) == 0, opened.st_mode & S_IFMT == S_IFREG,
+              Int(opened.st_size) <= maximumBytes else { return (0, 0) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
 
         let binaryProbeSize = 8_000
         guard let probe = try? handle.read(upToCount: binaryProbeSize),
@@ -1643,6 +2110,9 @@ public final class GitStatusModel: nonisolated ObservableObject {
 
         while let chunk = try? handle.read(upToCount: 64 * 1_024), !chunk.isEmpty {
             byteCount += chunk.count
+            // A file still being written can outgrow the size it was opened
+            // at; it is skipped like one that was too large to begin with.
+            guard byteCount <= maximumBytes else { return (0, byteCount) }
             newlineCount += chunk.reduce(into: 0) { count, byte in
                 if byte == 0x0A { count += 1 }
             }
@@ -1670,10 +2140,17 @@ public final class GitStatusModel: nonisolated ObservableObject {
     /// — a newline, a quote, or a tab is legal in a file name and any of them
     /// would otherwise split a row in the wrong place.
     nonisolated static func parseRecentCommits(_ output: String) -> [RecentCommit] {
-        output.split(separator: "\u{1e}").compactMap { record in
-            var chunks = record.split(separator: "\u{0}", omittingEmptySubsequences: false)
-                .map(String.init)
-            guard !chunks.isEmpty else { return nil }
+        parseRecentCommits(Data(output.utf8))
+    }
+
+    /// Each field is decoded on its own: a commit whose header is not UTF-8 is
+    /// left out, and so is a file whose path is not, rather than the whole
+    /// history going blank for one name.
+    nonisolated static func parseRecentCommits(_ output: Data) -> [RecentCommit] {
+        output.split(separator: 0x1E).compactMap { record in
+            let decoded = GitCommand.records(Data(record))
+            var chunks = decoded.map(\.text)
+            guard !chunks.isEmpty, decoded[0].isExact else { return nil }
 
             // Git writes the first status on the line after the pretty header,
             // then every later status as its own NUL-delimited field.
@@ -1688,6 +2165,8 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 return nil
             }
 
+            // `chunks` lost the header; its decoding is offset by one.
+            func isExact(_ chunk: Int) -> Bool { decoded[chunk + 1].isExact }
             var files: [RecentCommit.FileChange] = []
             var index = 0
             while !statusToken.isEmpty, index < chunks.count {
@@ -1695,16 +2174,20 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 // A rename or copy is followed by two paths, not one.
                 if status == "R" || status == "C" {
                     guard index + 1 < chunks.count else { break }
-                    files.append(.init(
-                        status: status,
-                        path: chunks[index + 1],
-                        originalPath: chunks[index]
-                    ))
+                    if isExact(index), isExact(index + 1) {
+                        files.append(.init(
+                            status: status,
+                            path: chunks[index + 1],
+                            originalPath: chunks[index]
+                        ))
+                    }
                     index += 2
                 } else {
-                    files.append(.init(
-                        status: status, path: chunks[index], originalPath: nil
-                    ))
+                    if isExact(index) {
+                        files.append(.init(
+                            status: status, path: chunks[index], originalPath: nil
+                        ))
+                    }
                     index += 1
                 }
                 guard index < chunks.count else { break }
@@ -1730,7 +2213,9 @@ public final class GitStatusModel: nonisolated ObservableObject {
         }
     }
 
-    nonisolated static func detectRepositoryOperation(gitDirectory: GitDirectory) -> String? {
+    nonisolated static func detectRepositoryOperation(
+        gitDirectory: GitDirectory, timeout: TimeInterval? = nil
+    ) -> String? {
         // Asked for in one go: on a remote repository each name would otherwise
         // be its own round trip, on every refresh, to answer a question that is
         // "no" almost always.
@@ -1739,7 +2224,8 @@ public final class GitStatusModel: nonisolated ObservableObject {
                 "rebase-merge", "rebase-apply", "MERGE_HEAD",
                 "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG",
             ],
-            in: gitDirectory
+            in: gitDirectory,
+            timeout: timeout
         )
         func exists(_ name: String) -> Bool { present.contains(name) }
 

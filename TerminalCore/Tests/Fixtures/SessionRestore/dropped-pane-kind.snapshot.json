@@ -1,0 +1,45 @@
+{
+  "windows": [
+    {
+      "projects": [
+        {
+          "customName": "browser only",
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"browser": {"url": "https://example.test/0"}}, "weight": 1}}}, "focusedPaneIndex": 0}
+          ],
+          "selectedTabIndex": 0
+        },
+        {
+          "customName": "selected",
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"browser": {"url": "https://example.test/1"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/a"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/b"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {
+              "layout": {"split": {
+                "axis": "horizontal", "fraction": 0.5,
+                "first": {"pane": {"_0": {"content": {"browser": {"url": null}}, "weight": 1}}},
+                "second": {"split": {
+                  "axis": "vertical", "fraction": 0.5,
+                  "first": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/c"}}, "weight": 1}}},
+                  "second": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/d"}}, "weight": 1}}}
+                }}
+              }},
+              "focusedPaneIndex": 1
+            }
+          ],
+          "selectedTabIndex": 1
+        },
+        {
+          "customName": "next",
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"browser": {"url": "https://example.test/2"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/e"}}, "weight": 1}}}, "focusedPaneIndex": 0}
+          ],
+          "selectedTabIndex": 0
+        }
+      ],
+      "selectedProjectIndex": 1
+    }
+  ]
+}

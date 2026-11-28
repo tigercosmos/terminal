@@ -1,0 +1,162 @@
+{
+  "about": "`terminal +agent`: starting, finding, prompting agents, and the reports their hooks send.",
+  "cases": [
+    {
+      "name": "agent.list lists nothing without agents",
+      "caller": "terminal", "method": "agent.list",
+      "result": []
+    },
+    {
+      "name": "agent.list lists the project's agents",
+      "caller": "terminal", "given": ["agent"], "method": "agent.list",
+      "result": ["<agent-pane>"]
+    },
+    {
+      "name": "agent.get finds an agent by alias",
+      "caller": "terminal", "given": ["agent"], "method": "agent.get", "params": {"alias": "a1"},
+      "result": "<agent-pane>"
+    },
+    {
+      "name": "agent.get finds no agent in a pane without one",
+      "caller": "terminal", "method": "agent.get",
+      "error": "agent_not_found"
+    },
+    {
+      "name": "agent.get refuses an alias two agents have",
+      "caller": "terminal", "given": ["two-codex-agents"], "method": "agent.get", "params": {"alias": "codex"},
+      "error": "ambiguous_alias"
+    },
+    {
+      "name": "agent.start types the agent's command and declares it",
+      "caller": "terminal", "method": "agent.start", "params": {"alias": "builder", "kind": "claude"},
+      "result": "<agent-pane>"
+    },
+    {
+      "name": "agent.start needs a terminal",
+      "caller": "terminal", "given": ["file-pane"], "method": "agent.start",
+      "params": {"pane_id": "$pane.file", "alias": "builder", "kind": "claude"},
+      "error": "terminal_required"
+    },
+    {
+      "name": "agent.start needs the shell in the foreground",
+      "caller": "terminal", "given": ["shell-busy"], "method": "agent.start",
+      "params": {"alias": "builder", "kind": "claude"},
+      "error": "shell_busy"
+    },
+    {
+      "name": "agent.start takes one agent per terminal",
+      "caller": "terminal", "given": ["agent"], "method": "agent.start",
+      "params": {"alias": "builder", "kind": "claude"},
+      "error": "agent_already_declared"
+    },
+    {
+      "name": "agent.start needs a plain alias",
+      "caller": "terminal", "method": "agent.start", "params": {"alias": "a b", "kind": "claude"},
+      "error": "invalid_alias"
+    },
+    {
+      "name": "agent.start needs an agent it knows",
+      "caller": "terminal", "method": "agent.start", "params": {"alias": "builder", "kind": "rm -rf"},
+      "error": "invalid_agent_kind"
+    },
+    {
+      "name": "agent.start refuses an alias the project already uses",
+      "caller": "terminal", "given": ["other-agent"], "method": "agent.start",
+      "params": {"alias": "taken", "kind": "claude"},
+      "error": "alias_in_use"
+    },
+    {
+      "name": "agent.start refuses arguments that are not a list of strings",
+      "caller": "terminal", "method": "agent.start",
+      "params": {"alias": "builder", "kind": "claude", "argv": "--model x"},
+      "error": "invalid_params",
+      "macOS": {"replay": false, "why": "macOS reads argv that is not a list of strings as no arguments and starts the agent."}
+    },
+    {
+      "name": "agent.start refuses arguments holding control characters",
+      "caller": "terminal", "method": "agent.start",
+      "params": {"alias": "builder", "kind": "claude", "argv": ["\u001b[201~"]},
+      "error": "invalid_params"
+    },
+    {
+      "name": "agent.prompt types a prompt to a running agent",
+      "caller": "terminal", "given": ["agent-running"], "method": "agent.prompt", "params": {"text": "fix the bug"},
+      "result": "<agent-pane>"
+    },
+    {
+      "name": "agent.prompt finds no agent in a pane without one",
+      "caller": "terminal", "method": "agent.prompt", "params": {"text": "hi"},
+      "error": "agent_not_found"
+    },
+    {
+      "name": "agent.prompt refuses an alias two agents have",
+      "caller": "terminal", "given": ["two-codex-agents"], "method": "agent.prompt",
+      "params": {"alias": "codex", "text": "hi"},
+      "error": "ambiguous_alias"
+    },
+    {
+      "name": "agent.prompt refuses a blocked agent",
+      "caller": "terminal", "given": ["agent-blocked"], "method": "agent.prompt", "params": {"text": "go"},
+      "error": "agent_not_ready"
+    },
+    {
+      "name": "agent.prompt refuses an agent whose process is gone",
+      "caller": "terminal", "given": ["agent"], "method": "agent.prompt", "params": {"text": "hi"},
+      "error": "agent_not_running"
+    },
+    {
+      "name": "agent.prompt refuses an empty prompt",
+      "caller": "terminal", "given": ["agent-running"], "method": "agent.prompt", "params": {"text": ""},
+      "error": "invalid_prompt"
+    },
+    {
+      "name": "agent.report sets the caller's agent's state",
+      "caller": "terminal", "given": ["agent-running"], "method": "agent.report",
+      "params": {"state": "working", "reason": "prompt submitted"},
+      "result": "<agent-pane>"
+    },
+    {
+      "name": "agent.report is only ever about a terminal caller's own pane",
+      "caller": "driver", "method": "agent.report", "params": {"state": "working"},
+      "error": "terminal_required",
+      "macOS": {"replay": false, "why": "macOS has no driver on its socket."}
+    },
+    {
+      "name": "agent.report refuses created, which only Terminal sets",
+      "caller": "terminal", "given": ["agent"], "method": "agent.report", "params": {"state": "created"},
+      "error": "invalid_params"
+    },
+    {
+      "name": "agent.report refuses a state it does not know",
+      "caller": "terminal", "given": ["agent"], "method": "agent.report", "params": {"state": "thinking"},
+      "error": "invalid_params"
+    },
+    {
+      "name": "agent.report needs an agent in the caller's terminal",
+      "caller": "terminal", "method": "agent.report", "params": {"state": "idle"},
+      "error": "agent_not_recognized"
+    },
+    {
+      "name": "agent.subagents records a subagent starting",
+      "caller": "terminal", "given": ["agent-running"], "method": "agent.subagents",
+      "params": {"change": "start", "id": "s1", "type": "Explore"},
+      "result": "<agent-pane>"
+    },
+    {
+      "name": "agent.subagents is only ever about a terminal caller's own pane",
+      "caller": "driver", "method": "agent.subagents", "params": {"change": "stop", "id": "s1"},
+      "error": "terminal_required",
+      "macOS": {"replay": false, "why": "macOS has no driver on its socket."}
+    },
+    {
+      "name": "agent.subagents needs a change it knows",
+      "caller": "terminal", "given": ["agent"], "method": "agent.subagents", "params": {"change": "explode"},
+      "error": "invalid_params"
+    },
+    {
+      "name": "agent.subagents needs an agent in the caller's terminal",
+      "caller": "terminal", "method": "agent.subagents", "params": {"change": "stop", "id": "s1"},
+      "error": "agent_not_recognized"
+    }
+  ]
+}

@@ -49,7 +49,7 @@ struct TerminalCLIAutomationTests {
 
     @Test func aReplyIsWrittenBesideTheStateFileAndReadBack() throws {
         let state = try stateURL()
-        defer { try? FileManager.default.removeItem(at: state.deletingLastPathComponent()) }
+        defer { ScratchCleanup.remove(state.deletingLastPathComponent()) }
 
         let nonce = UUID().uuidString
         let url = try #require(
@@ -68,7 +68,7 @@ struct TerminalCLIAutomationTests {
     /// so it is no more readable than the theme catalog beside it.
     @Test func aReplyIsWrittenReadableOnlyByItsOwner() throws {
         let state = try stateURL()
-        defer { try? FileManager.default.removeItem(at: state.deletingLastPathComponent()) }
+        defer { ScratchCleanup.remove(state.deletingLastPathComponent()) }
         let url = try #require(
             TerminalCLIAutomation.replyURL(stateURL: state, nonce: UUID().uuidString)
         )
@@ -83,7 +83,7 @@ struct TerminalCLIAutomationTests {
     /// not a plain UUID must not be able to name a file elsewhere.
     @Test func aNonceCannotNameAFileOutsideTheStateDirectory() throws {
         let state = try stateURL()
-        defer { try? FileManager.default.removeItem(at: state.deletingLastPathComponent()) }
+        defer { ScratchCleanup.remove(state.deletingLastPathComponent()) }
 
         for nonce in [
             "../../escape", "..", "/etc/passwd", "a/b", "", "nonce with spaces",
@@ -97,7 +97,7 @@ struct TerminalCLIAutomationTests {
 
     @Test func aFailureCarriesItsReasonAndNoAnswer() throws {
         let state = try stateURL()
-        defer { try? FileManager.default.removeItem(at: state.deletingLastPathComponent()) }
+        defer { ScratchCleanup.remove(state.deletingLastPathComponent()) }
         let url = try #require(
             TerminalCLIAutomation.replyURL(stateURL: state, nonce: UUID().uuidString)
         )
@@ -112,7 +112,7 @@ struct TerminalCLIAutomationTests {
     /// the CLI keeps waiting rather than reading a truncated file as a result.
     @Test func anAbsentOrUnreadableReplyIsNoAnswer() throws {
         let state = try stateURL()
-        defer { try? FileManager.default.removeItem(at: state.deletingLastPathComponent()) }
+        defer { ScratchCleanup.remove(state.deletingLastPathComponent()) }
         let url = try #require(
             TerminalCLIAutomation.replyURL(stateURL: state, nonce: UUID().uuidString)
         )

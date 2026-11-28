@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 
 /// The first `maxBytes` of a regular file, or nil for anything else.

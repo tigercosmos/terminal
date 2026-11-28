@@ -346,6 +346,14 @@ public enum SessionStore {
 
     public static func load() -> [SessionSnapshot] {
         guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
+        return decode(data)
+    }
+
+    /// The windows in `data`, a value `save` stored or one from before
+    /// multiple windows; none when it is neither. Apart from `load` so the
+    /// saved-session fixtures (`Tests/Fixtures/SessionRestore`) go through
+    /// the same reading without the user's defaults.
+    public static func decode(_ data: Data) -> [SessionSnapshot] {
         if let app = try? JSONDecoder().decode(AppSnapshot.self, from: data) {
             return app.windows
         }

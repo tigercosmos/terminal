@@ -1,0 +1,29 @@
+{
+  "windows": [
+    {
+      "projects": [
+        {
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/a"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {
+              "layout": {"split": {
+                "axis": "vertical", "fraction": 0.5,
+                "first": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/b"}}, "weight": 1}}},
+                "second": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/c"}}, "weight": 1}}}
+              }},
+              "focusedPaneIndex": 9
+            }
+          ],
+          "selectedTabIndex": -1
+        },
+        {
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/d"}}, "weight": 1}}}, "focusedPaneIndex": 0}
+          ],
+          "selectedTabIndex": 5
+        }
+      ],
+      "selectedProjectIndex": 7
+    }
+  ]
+}

@@ -103,7 +103,14 @@ public nonisolated enum GitBlame {
         if let revision, !GitCompareModel.isSafeRef(revision) { return nil }
         // `core.quotePath=false` emits the porcelain `filename` verbatim as
         // UTF-8 rather than C-quoting anything non-ASCII.
-        var args = ["-c", "core.quotePath=false", "blame", "--line-porcelain"]
+        //
+        // `--no-textconv`: blame is the one read here that runs a
+        // repository's `diff.<driver>.textconv` program by default — a
+        // `.gitattributes` line plus a `.git/config` entry, both of which a
+        // downloaded repository or an agent can supply — and it runs merely
+        // because the caret rests on a line of a compared file. Blame is of
+        // the file's own lines, so the converter was never wanted anyway.
+        var args = ["-c", "core.quotePath=false", "blame", "--no-textconv", "--line-porcelain"]
         let contents = revision == nil ? contents : nil
         if contents != nil { args += ["--contents", "-"] }
         if let revision { args.append(revision) }

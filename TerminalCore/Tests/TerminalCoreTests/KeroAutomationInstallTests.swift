@@ -55,7 +55,7 @@ struct KeroAutomationInstallTests {
     }
 
     private func cleanUp() {
-        try? FileManager.default.removeItem(at: root)
+        ScratchCleanup.remove(root)
     }
 
     private var claudeSkill: URL {

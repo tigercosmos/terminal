@@ -97,7 +97,7 @@ struct ProtectedDirectoriesTests {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("git-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         withAccessDenied {
             // `--version` rather than a repository question: those answer with
             // Git's own fatal status, which is the one the refusal borrows.

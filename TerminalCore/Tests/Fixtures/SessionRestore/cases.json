@@ -1,0 +1,43 @@
+{
+  "about": "Saved windows and the selection each restores to. `snapshot` is a file in this directory, byte for byte what a frontend stores (macOS: the `sessionSnapshot` defaults key; Linux: the session file). `unrestorable` lists pane kinds the restoring build is taken to be unable to make, by their key in the snapshot JSON; a tab left with no pane drops, and a project left with no tab. `expected` is the shared rule (SessionSnapshot.restoredSelection), which both frontends' restores apply, one entry per saved window, null for a window that restores nothing: `project` among the rebuilt projects, `tabs` per rebuilt project among its rebuilt tabs, `panes` per rebuilt tab among its rebuilt panes in tree order.",
+  "cases": [
+    {
+      "name": "old-single-window",
+      "about": "The format before multiple windows: one window's snapshot, its tabs in the original single-content and the former column formats.",
+      "snapshot": "old-single-window.snapshot.json",
+      "unrestorable": [],
+      "expected": [{"project": 0, "tabs": [1, 0], "panes": [[0, 2], [0]]}]
+    },
+    {
+      "name": "multi-window",
+      "about": "Two windows. The first saved a project with no tabs before the selected one; the second selects its last tab.",
+      "snapshot": "multi-window.snapshot.json",
+      "unrestorable": [],
+      "expected": [
+        {"project": 1, "tabs": [0, 1], "panes": [[0], [0, 1]]},
+        {"project": 0, "tabs": [2], "panes": [[0, 0, 0]]}
+      ]
+    },
+    {
+      "name": "dropped-pane-kind",
+      "about": "A build that cannot make browsers restores a window saved with them: a browser-only project, a browser tab and a browser pane before the selected tab and pane, and a selected browser tab.",
+      "snapshot": "dropped-pane-kind.snapshot.json",
+      "unrestorable": ["browser"],
+      "expected": [{"project": 0, "tabs": [0, 0], "panes": [[0, 0, 0], [0]]}]
+    },
+    {
+      "name": "empty-window",
+      "about": "A window with no projects and one whose only project has no tabs restore nothing; a project that saved no selected tab selects its last.",
+      "snapshot": "empty-window.snapshot.json",
+      "unrestorable": [],
+      "expected": [null, null, {"project": 0, "tabs": [0], "panes": [[0]]}]
+    },
+    {
+      "name": "out-of-range",
+      "about": "A damaged or hand-edited file: every saved position is outside what was saved.",
+      "snapshot": "out-of-range.snapshot.json",
+      "unrestorable": [],
+      "expected": [{"project": 1, "tabs": [0, 0], "panes": [[0, 1], [0]]}]
+    }
+  ]
+}

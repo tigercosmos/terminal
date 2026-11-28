@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 
 /// Lists directories and reads files on the far side of an ssh connection, so
@@ -71,14 +75,33 @@ public enum RemoteFileService {
     public nonisolated static func entries(
         in directory: String, on destination: RemoteShellDestination
     ) throws -> Listing {
-        let output = try run(script: listScript, arguments: [directory], on: destination)
+        let output = try run(
+            script: listScript, arguments: [directory], timeout: listingTimeout, on: destination
+        )
+        return try listing(from: output)
+    }
+
+    /// How long a listing may take before the panel says so and offers to
+    /// try again: a directory on a hung mount answers never, and "Connecting…"
+    /// for good is not an answer.
+    nonisolated static let listingTimeout: TimeInterval = 30
+
+    /// The rows of a listing script's output; see ``entries(in:on:)``.
+    nonisolated static func listing(from output: Data) throws -> Listing {
         // Records are NUL-terminated because a newline is a legal character in
         // a file name, and a separator that can appear in the data is not a
         // separator. The leading byte is the record type.
         var resolved: String?
         var entries: [Entry] = []
         for record in output.split(separator: 0, omittingEmptySubsequences: true) {
-            let value = String(decoding: record.dropFirst(), as: UTF8.self)
+            // Exactly the bytes the host has, or nothing: a name that is not
+            // UTF-8, decoded with replacement characters, would be a
+            // different name — a path that opens nothing, or opens the file
+            // that really is called that.
+            guard let value = String(validating: record.dropFirst(), as: UTF8.self) else {
+                if record.first == UInt8(ascii: "p") { resolved = nil; break }
+                continue
+            }
             guard !value.isEmpty else { continue }
             switch record.first {
             case UInt8(ascii: "p"): resolved = value
@@ -125,7 +148,8 @@ public enum RemoteFileService {
         // them identical, and a file the local reader opens happily would be
         // refused for being too large the moment it came over a connection.
         let data = try run(
-            script: "head -c \(maxBytes + 1) < \"$1\"", arguments: [path], on: destination
+            script: "head -c \(maxBytes + 1) < \"$1\"", arguments: [path], maxBytes: maxBytes,
+            timeout: listingTimeout, on: destination
         )
         return (data, data.count > maxBytes)
     }
@@ -134,9 +158,17 @@ public enum RemoteFileService {
     /// panels stop following a destination, so a connection does not outlive
     /// the reason it existed by the whole `ControlPersist` window.
     public nonisolated static func disconnect(from destination: RemoteShellDestination) {
-        guard let controlPath = controlPath(for: destination) else { return }
+        // A destination that names its own control socket (`-S`) rides on a
+        // master someone else opened — the user's, or the Linux app's, which
+        // keeps them out of the shared `/tmp` and closes them itself — and
+        // there is no master of this type's to close.
+        guard !destination.reachOptions.contains("-S"),
+              let controlPath = controlPath(for: destination) else { return }
+        // Bounded like any other command: a master too wedged to answer
+        // must not hold the worker that asked it to go.
         _ = runSSH(
-            arguments: ["-o", "ControlPath=\(controlPath)", "-O", "exit", destination.destination]
+            arguments: ["-o", "ControlPath=\(controlPath)", "-O", "exit", destination.destination],
+            timeout: 5
         )
     }
 
@@ -172,15 +204,78 @@ public enum RemoteFileService {
     /// `maxBytes`, when set, caps how much of stdout is retained; the pipe is
     /// drained past it either way, because a remote command nobody reads
     /// eventually blocks. `input` is fed to the command's stdin.
+    ///
+    /// Nothing the far side does can hold the caller for good or fill this
+    /// process's memory: with no `maxBytes`, stdout past ``defaultMaxBytes``
+    /// ends the command with ``tooMuchOutputStatus``; with no `timeout`, it
+    /// is ended after ``defaultTimeout`` with ``timedOutStatus``
+    /// (`ConnectTimeout` bounds only the connecting). A caller that expects
+    /// more names more. Only the tail of stderr is kept — it is diagnostics,
+    /// and ssh's own reason comes last.
+    ///
+    /// stdout is the script's own output and nothing else: whatever the
+    /// remote login shell printed before running it — a `zshenv` or
+    /// `BASH_ENV` that greets — is cut off at a marker made for this command;
+    /// see ``newPayloadMarker()``. A shell that never ran the
+    /// script answers ``unframedStatus``.
     public nonisolated static func execute(
         script: String, arguments: [String], maxBytes: Int? = nil,
         input: Data? = nil, timeout: TimeInterval? = nil, on destination: RemoteShellDestination
     ) -> (status: Int32, stdout: Data, stderr: String) {
-        runSSH(
-            arguments: sshInvocation(script: script, arguments: arguments, on: destination),
-            maxBytes: maxBytes,
-            input: input, timeout: timeout
+        let limits = bounds(maxBytes: maxBytes, timeout: timeout)
+        let marker = newPayloadMarker()
+        return runSSH(
+            arguments: sshInvocation(script: script, arguments: arguments, on: destination, marker: marker),
+            maxBytes: maxBytes, outputLimit: limits.outputLimit,
+            input: input, timeout: limits.timeout,
+            marker: marker, on: destination
         )
+    }
+
+    /// What bounds a command whose caller set `maxBytes` and `timeout`, or
+    /// did not: a caller's ceiling is kept to and drained past, and without
+    /// one ``defaultMaxBytes`` ends the command.
+    nonisolated static func bounds(
+        maxBytes: Int?, timeout: TimeInterval?
+    ) -> (outputLimit: Int?, timeout: TimeInterval) {
+        (maxBytes == nil ? defaultMaxBytes : nil, timeout ?? defaultTimeout)
+    }
+
+    /// The stdout a remote command may write when its caller sets no
+    /// ceiling: far past any listing or Git answer a panel shows, far short
+    /// of what would hurt this process.
+    public nonisolated static let defaultMaxBytes = 64 << 20
+
+    /// How long a remote command may run when its caller sets no deadline.
+    public nonisolated static let defaultTimeout: TimeInterval = 60
+
+    /// What a script prints before its own output, so a reader can tell the
+    /// two apart: made here, afresh for every command, from 16 random bytes.
+    /// What the remote login shell prints first is the remote side's — a
+    /// `zshenv` anyone with that account can edit — and a marker it could
+    /// know is one it could print, followed by a directory listing of its
+    /// own making, which the reader took for the script's. A fixed marker
+    /// was exactly that; a random one is never seen before it is sent, and
+    /// is never used twice. Control characters on either side, because a
+    /// greeting is text.
+    nonisolated static func newPayloadMarker() -> [UInt8] {
+        var generator = SystemRandomNumberGenerator()
+        let token = (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &generator)) }
+            .joined()
+        return Array("\u{1E}\(markerPrefix)\(token)\u{1F}".utf8)
+    }
+
+    private nonisolated static let markerPrefix = "TERMINAL-REMOTE-PAYLOAD-"
+
+    /// The `printf` that writes `marker`, octal escapes standing in for its
+    /// control characters so the command line holds none. The rest of it is
+    /// ``markerPrefix`` and hexadecimal digits, which neither `printf` nor
+    /// any shell reads as anything but themselves.
+    private nonisolated static func markerCommand(_ marker: [UInt8]) -> String {
+        let text = String(decoding: marker.dropFirst().dropLast(), as: UTF8.self)
+        precondition(marker.first == 0x1E && marker.last == 0x1F
+                     && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") })
+        return "printf \"\\036\(text)\\037\"; "
     }
 
     /// The full `ssh` argument vector that runs `script` on `destination`.
@@ -195,10 +290,14 @@ public enum RemoteFileService {
     /// shell may be csh or fish, where a leading `NAME=value` is not an
     /// assignment at all — the scripts that need an environment set it inside
     /// the `sh` they are already running in.
+    ///
+    /// The `sh` prints `marker` — one from ``newPayloadMarker()`` — first:
+    /// the login shell runs its startup files before it runs this, and what
+    /// they print goes to the same stdout.
     nonisolated static func sshInvocation(
-        script: String, arguments: [String], on destination: RemoteShellDestination
+        script: String, arguments: [String], on destination: RemoteShellDestination, marker: [UInt8]
     ) -> [String] {
-        let remoteCommand = (["/bin/sh", "-c", script, "sh"] + arguments)
+        let remoteCommand = (["/bin/sh", "-c", markerCommand(marker) + script, "sh"] + arguments)
             .map(shellQuoted)
             .joined(separator: " ")
         var sshArguments = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
@@ -224,24 +323,32 @@ public enum RemoteFileService {
     /// which is what the file listings want: they have nothing to say about a
     /// non-zero status beyond "that path could not be read".
     private nonisolated static func run(
-        script: String, arguments: [String], on destination: RemoteShellDestination
+        script: String, arguments: [String], maxBytes: Int? = nil, timeout: TimeInterval,
+        on destination: RemoteShellDestination
     ) throws -> Data {
-        let result = execute(script: script, arguments: arguments, on: destination)
-        switch result.status {
+        let result = execute(
+            script: script, arguments: arguments, maxBytes: maxBytes, timeout: timeout, on: destination
+        )
+        if let failure = failure(status: result.status, stderr: result.stderr) { throw failure }
+        return result.stdout
+    }
+
+    /// What a command's status means to a listing: nil for success.
+    nonisolated static func failure(status: Int32, stderr: String) -> Failure? {
+        switch status {
         case 0:
-            return result.stdout
+            return nil
         // ssh reports its own failures — connection refused, host key
         // mismatch, an authentication that would have needed the user — as
-        // 255, and anything else as the remote command's own status.
-        case 255, -1:
-            throw Failure.unreachable(
-                message(from: result.stderr)
-                    ?? String(localized: "Terminal couldn’t connect to this host.",
-                              bundle: .module)
-            )
+        // 255, and anything else as the remote command's own status. A
+        // command that never answered, answered without end, or never ran
+        // is the connection's failure too, not the path's: the panel offers
+        // to try again rather than taking the folder for empty.
+        case 255, -1, timedOutStatus, tooMuchOutputStatus, unframedStatus:
+            return Failure.unreachable(message(from: stderr) ?? unreachableMessage)
         default:
-            throw Failure.pathUnavailable(
-                message(from: result.stderr)
+            return Failure.pathUnavailable(
+                message(from: stderr)
                     ?? String(localized: "That path couldn’t be read on the remote host.",
                               bundle: .module)
             )
@@ -249,8 +356,8 @@ public enum RemoteFileService {
     }
 
     private nonisolated static func runSSH(
-        arguments: [String], maxBytes: Int? = nil, input: Data? = nil,
-        timeout: TimeInterval? = nil
+        arguments: [String], maxBytes: Int? = nil, outputLimit: Int? = nil, input: Data? = nil,
+        timeout: TimeInterval? = nil, marker: [UInt8]? = nil, on destination: RemoteShellDestination? = nil
     ) -> (status: Int32, stdout: Data, stderr: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
@@ -260,18 +367,43 @@ public enum RemoteFileService {
         // covers ssh's own prompts; these cover the helpers it may reach for.
         environment["SSH_ASKPASS_REQUIRE"] = "never"
         environment["DISPLAY"] = nil
+        if let destination { destination.applyLaunchContext(to: process, environment: &environment) }
         process.environment = environment
 
-        return capture(process, maxBytes: maxBytes, input: input, timeout: timeout)
+        return capture(
+            process, maxBytes: maxBytes, outputLimit: outputLimit, input: input, timeout: timeout,
+            marker: marker
+        )
     }
 
     public nonisolated static let timedOutStatus: Int32 = -2
+    /// The command wrote more than its ceiling and was ended.
+    public nonisolated static let tooMuchOutputStatus: Int32 = -3
+    /// The remote login shell never ran the script: its output carried no
+    /// payload marker.
+    public nonisolated static let unframedStatus: Int32 = -4
+
+    /// A failed connection's words when ssh gives none of its own, from this
+    /// package's catalog: the Linux app's remote documents say it too.
+    public nonisolated static var unreachableMessage: String {
+        String(localized: "Terminal couldn’t connect to this host.", bundle: .module)
+    }
 
     /// Nonblocking pipe collection shares the command's deadline. Killing ssh
     /// is insufficient when a ProxyCommand descendant still owns a pipe: no
     /// reader thread or inherited descriptor may extend the caller's wait.
+    ///
+    /// `maxBytes` keeps that much of stdout, plus one byte, and drains the
+    /// rest; `outputLimit` instead ends the command once stdout passes it
+    /// (``tooMuchOutputStatus``). With `marker`, stdout up to and including
+    /// it is discarded — at most `preambleLimit` bytes of it — and the
+    /// ceilings count from there; a command whose stdout never carried it
+    /// answers ``unframedStatus``, unless ssh itself failed (255), whose
+    /// status says more. Of stderr only the last `retainedStderrBytes` are
+    /// kept.
     nonisolated static func capture(
-        _ process: Process, maxBytes: Int? = nil, input: Data? = nil, timeout: TimeInterval? = nil
+        _ process: Process, maxBytes: Int? = nil, outputLimit: Int? = nil, input: Data? = nil,
+        timeout: TimeInterval? = nil, marker: [UInt8]? = nil
     ) -> (status: Int32, stdout: Data, stderr: String) {
         let stdout = Pipe()
         let stderr = Pipe()
@@ -280,39 +412,53 @@ public enum RemoteFileService {
         process.standardError = stderr
         process.standardInput = input == nil ? FileHandle.nullDevice : stdin
         do {
-            try process.run()
+            try process.runWithDefaultSignals()
         } catch {
             return (-1, Data(), error.localizedDescription)
         }
+        // On Linux, Foundation hears of ssh's exit only once its
+        // `ControlPersist` master has exited too; see
+        // ChildProcessExitLinux.swift.
+        #if os(Linux)
+        let child = ChildProcessExit(process)
+        #else
+        let child = process
+        #endif
 
         let handles = [stdout.fileHandleForReading, stderr.fileHandleForReading, stdin.fileHandleForWriting]
         for handle in handles {
             let descriptor = handle.fileDescriptor
             _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
         }
+        // Linux has no `F_SETNOSIGPIPE`; its `Darwin.write` blocks the signal
+        // around a pipe write instead.
+        #if canImport(Darwin)
         _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        #endif
         defer { for handle in handles { try? handle.close() } }
-        var outData = Data()
+        var output = FramedOutput(marker: marker ?? [], maxBytes: maxBytes, limit: outputLimit)
         var errData = Data()
         var open = [true, true, input != nil]
         var written = 0
         var timedOut = false
-        let deadline = timeout.map { ContinuousClock.now.advanced(by: .seconds($0)) }
+        var ended = false
+        var deadline = timeout.map { ContinuousClock.now.advanced(by: .seconds($0)) }
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
 
         while true {
             let now = ContinuousClock.now
             if let deadline, now >= deadline {
-                if !timedOut {
-                    timedOut = true
-                    if process.isRunning { process.terminate() }
+                if !ended {
+                    ended = true
+                    timedOut = output.overflowed == false
+                    if child.isRunning { signal(process, SIGTERM) }
                 }
-                if now >= deadline.advanced(by: .seconds(1)), process.isRunning {
-                    kill(process.processIdentifier, SIGKILL)
+                if now >= deadline.advanced(by: .seconds(1)), child.isRunning {
+                    signal(process, SIGKILL)
                 }
-                if !process.isRunning || now >= deadline.advanced(by: .seconds(2)) { break }
+                if !child.isRunning || now >= deadline.advanced(by: .seconds(2)) { break }
             }
-            if !process.isRunning && !open[0] && !open[1] { break }
+            if !child.isRunning && !open[0] && !open[1] { break }
 
             var descriptors = handles.enumerated().map { index, handle in
                 pollfd(fd: open[index] ? handle.fileDescriptor : -1,
@@ -320,21 +466,31 @@ public enum RemoteFileService {
             }
             let ready = poll(&descriptors, nfds_t(descriptors.count), 50)
             if ready < 0 && errno != EINTR {
-                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                if child.isRunning { signal(process, SIGKILL) }
                 timedOut = true
                 break
             }
             for index in 0..<2 where open[index] && descriptors[index].revents != 0 {
                 let count = Darwin.read(handles[index].fileDescriptor, &buffer, buffer.count)
                 if count > 0 {
-                    let kept = index == 0 ? outData.count : errData.count
-                    let remaining = maxBytes.map { max(0, $0 + 1 - kept) } ?? count
-                    let bytes = buffer.prefix(min(count, remaining))
-                    if index == 0 { outData.append(contentsOf: bytes) }
-                    else { errData.append(contentsOf: bytes) }
+                    if index == 0 {
+                        output.append(buffer.prefix(count))
+                    } else {
+                        errData.append(contentsOf: buffer.prefix(count))
+                        // Diagnostics end with the reason; a stream that
+                        // never stops keeps only its latest part.
+                        if errData.count > 2 * retainedStderrBytes {
+                            errData = Data(errData.suffix(retainedStderrBytes))
+                        }
+                    }
                 } else if count == 0 || (errno != EAGAIN && errno != EINTR) {
                     open[index] = false
                 }
+            }
+            // Past the ceiling: nothing more is wanted, so the command ends
+            // now, through the same escalation as a deadline.
+            if output.overflowed, !ended {
+                deadline = ContinuousClock.now
             }
             if open[2], descriptors[2].revents != 0, let input {
                 let count = input.withUnsafeBytes { bytes in
@@ -347,11 +503,105 @@ public enum RemoteFileService {
                 }
             }
         }
+        if output.overflowed {
+            return (tooMuchOutputStatus, output.payload,
+                    String(localized: "The SSH command sent more output than Terminal accepts.", bundle: .module))
+        }
         if timedOut {
-            return (timedOutStatus, outData,
+            return (timedOutStatus, output.payload,
                     String(localized: "The SSH command did not respond in time.", bundle: .module))
         }
-        return (process.terminationStatus, outData, String(decoding: errData, as: UTF8.self))
+        let status = child.terminationStatus
+        let diagnostics = String(decoding: errData, as: UTF8.self)
+        if marker != nil, !output.isFramed, status != 255 {
+            return (unframedStatus, Data(), diagnostics.isEmpty
+                    ? String(localized: "The remote shell didn’t run Terminal’s command.", bundle: .module)
+                    : diagnostics)
+        }
+        return (status, output.payload, diagnostics)
+    }
+
+    /// The last this much of a command's stderr is kept.
+    nonisolated static let retainedStderrBytes = 64 << 10
+
+    /// How much a login shell may print before the payload's marker.
+    nonisolated static let preambleLimit = 1 << 20
+
+    /// Ends `process` with `signal` — and, where it leads a process group of
+    /// its own, everything else in that group: a `ProxyCommand` or `Match
+    /// exec` helper ssh started would otherwise outlive the command it
+    /// served. Foundation on Linux starts every child as the leader of a new
+    /// group in the same session, so nothing about how ssh finds its terminal
+    /// or its agent changes. The rule, and its guards — never PID 1, never
+    /// the app's own group — are `GitCommand`'s too:
+    /// ``ChildProcessSignals/end(_:with:)``.
+    private nonisolated static func signal(_ process: Process, _ signal: Int32) {
+        ChildProcessSignals.end(process, with: signal)
+    }
+
+    /// stdout as it arrives: the preamble before the marker dropped, the
+    /// payload after it kept to its ceiling.
+    nonisolated struct FramedOutput {
+        let marker: [UInt8]
+        let maxBytes: Int?
+        let limit: Int?
+        /// The payload so far — everything, when there is no marker.
+        private(set) var payload = Data()
+        private(set) var isFramed: Bool
+        /// The ceiling was passed: the command is to be ended.
+        private(set) var overflowed = false
+        /// Preamble not yet ruled out as the start of the marker.
+        private var pending: [UInt8] = []
+        private var preambleCount = 0
+
+        init(marker: [UInt8], maxBytes: Int?, limit: Int?) {
+            self.marker = marker
+            self.maxBytes = maxBytes
+            self.limit = limit
+            isFramed = marker.isEmpty
+        }
+
+        mutating func append(_ bytes: ArraySlice<UInt8>) {
+            guard isFramed else { return seek(bytes) }
+            if let limit, payload.count + bytes.count > limit {
+                payload.append(contentsOf: bytes.prefix(max(0, limit + 1 - payload.count)))
+                overflowed = true
+                return
+            }
+            let remaining = maxBytes.map { max(0, $0 + 1 - payload.count) } ?? bytes.count
+            payload.append(contentsOf: bytes.prefix(remaining))
+        }
+
+        /// Looks for the marker across reads; once found, what follows it
+        /// is payload.
+        private mutating func seek(_ bytes: ArraySlice<UInt8>) {
+            pending.append(contentsOf: bytes)
+            preambleCount += bytes.count
+            if let start = Self.range(of: marker, in: pending) {
+                let rest = pending[(start + marker.count)...]
+                isFramed = true
+                pending = []
+                append(rest)
+                return
+            }
+            if preambleCount > RemoteFileService.preambleLimit {
+                overflowed = true
+                return
+            }
+            // Only a tail shorter than the marker can still begin it.
+            if pending.count >= marker.count {
+                pending.removeFirst(pending.count - (marker.count - 1))
+            }
+        }
+
+        private static func range(of needle: [UInt8], in haystack: [UInt8]) -> Int? {
+            guard !needle.isEmpty, haystack.count >= needle.count else { return nil }
+            for start in 0...(haystack.count - needle.count)
+            where haystack[start] == needle[0] && haystack[start..<(start + needle.count)].elementsEqual(needle) {
+                return start
+            }
+            return nil
+        }
     }
 
     /// The socket Terminal multiplexes a destination's connections through.
@@ -362,7 +612,8 @@ public enum RemoteFileService {
     /// and an attacker-placed socket is an ssh connection under their control.
     private nonisolated static func controlPath(for destination: RemoteShellDestination) -> String? {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        let identity = ([destination.destination] + destination.reachOptions).joined(separator: "\u{0}")
+        let identity = ([destination.destination] + destination.reachOptions + destination.launchIdentity)
+            .joined(separator: "\u{0}")
         for byte in identity.utf8 {
             hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3
         }

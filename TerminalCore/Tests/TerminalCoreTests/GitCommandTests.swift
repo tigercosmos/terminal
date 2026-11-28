@@ -10,7 +10,7 @@ import Testing
 
 /// A throwaway repository in a temp directory, so the Git plumbing can be
 /// asked real questions instead of mocked ones. Deleted when the test's
-/// instance goes.
+/// instance goes (left behind on Linux; see `ScratchCleanup`).
 final class FixtureRepository {
     let url: URL
     var directory: GitDirectory { GitDirectory(url.path) }
@@ -30,7 +30,7 @@ final class FixtureRepository {
     }
 
     deinit {
-        try? FileManager.default.removeItem(at: url)
+        ScratchCleanup.remove(url)
     }
 
     @discardableResult
@@ -86,6 +86,28 @@ struct GitCommandTests {
 
     /// `core.hooksPath` is disabled for the same reason: `status` can write the
     /// index and fire `post-index-change`.
+    /// Blame runs a repository's textconv program unless told not to, and
+    /// the compare view blames whatever line the caret is on: looking at a
+    /// file must not run a program the repository names.
+    @Test func blamingALineNeverRunsTheRepositorysTextconv() throws {
+        let repository = try FixtureRepository()
+        let marker = repository.url.appendingPathComponent("textconv-ran")
+        let converter = repository.url.appendingPathComponent("convert.sh")
+        try "#!/bin/sh\ntouch '\(marker.path)'\ncat \"$1\"\n"
+            .write(to: converter, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: converter.path)
+        try repository.write("*.txt diff=converted\n", to: ".gitattributes")
+        try repository.write("one\ntwo\n", to: "notes.txt")
+        repository.run("add", "-A")
+        repository.run("commit", "-qm", "First")
+        repository.run("config", "diff.converted.textconv", converter.path)
+
+        let committed = GitBlame.line(1, path: "notes.txt", contents: nil, in: repository.directory)
+        #expect(committed?.summary == "First")
+        _ = GitBlame.line(2, path: "notes.txt", contents: "one\nchanged\n", in: repository.directory)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
     @Test func aRepositorysHooksNeverRunForAPlainRead() throws {
         let repository = try FixtureRepository()
         let marker = repository.path("hook-ran")

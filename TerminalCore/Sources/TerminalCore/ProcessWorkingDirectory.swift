@@ -3,6 +3,9 @@
 //  TerminalCore
 //
 
+// libproc is Darwin-only; Linux reads the same facts from /proc in
+// ProcessInspectionLinux.swift.
+#if canImport(Darwin)
 import Darwin
 import Foundation
 
@@ -73,3 +76,5 @@ public nonisolated func processArguments(pid: pid_t) -> [String]? {
     }
     return arguments.count == count ? arguments : nil
 }
+
+#endif

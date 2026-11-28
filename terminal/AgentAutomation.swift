@@ -7,14 +7,10 @@ import AppKit
 import Foundation
 import TerminalCore
 
-enum KeroAgentPhase: String, Codable, CaseIterable, Sendable {
-    case created
-    case working
-    case blocked
-    case done
-    case idle
-    case unknown
-
+// The phase and authority are TerminalCore's, so the raw values every
+// frontend's automation API speaks are declared once; what a phase means for
+// this app's chrome stays here.
+extension KeroAgentPhase {
     fileprivate var rollupPriority: Int {
         switch self {
         case .blocked: return 6
@@ -40,15 +36,6 @@ enum KeroAgentPhase: String, Codable, CaseIterable, Sendable {
         case .unknown: return String(localized: "unknown", comment: "Agent state in the sidebar roster.")
         }
     }
-}
-
-enum KeroAgentStateAuthority: String, Codable, Sendable {
-    /// A native agent hook or plugin reported a complete lifecycle event.
-    case integration
-    /// Terminal recognized the foreground executable.
-    case process
-    /// Terminal just launched or prompted the agent and is awaiting a lifecycle event.
-    case command
 }
 
 struct KeroAgentStatus: Equatable, Sendable {

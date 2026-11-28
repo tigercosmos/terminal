@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 import Testing
 
@@ -16,7 +20,7 @@ import Testing
 struct RegularFilePrefixTests {
     @Test func aRegularFileYieldsAtMostThePrefix() throws {
         let directory = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         let url = directory.appendingPathComponent("file.txt")
         try Data("hello, world".utf8).write(to: url)
 
@@ -27,7 +31,7 @@ struct RegularFilePrefixTests {
 
     @Test func aSymlinkToARegularFileIsFollowed() throws {
         let directory = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         let target = directory.appendingPathComponent("target.txt")
         try Data("linked".utf8).write(to: target)
         let link = directory.appendingPathComponent("link.txt")
@@ -38,7 +42,7 @@ struct RegularFilePrefixTests {
 
     @Test func aFIFOReturnsNilWithoutBlocking() throws {
         let directory = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
         let fifo = directory.appendingPathComponent("rollout.jsonl")
         try #require(mkfifo(fifo.path, 0o600) == 0)
 
@@ -47,7 +51,7 @@ struct RegularFilePrefixTests {
 
     @Test func aDirectoryOrMissingPathReturnsNil() throws {
         let directory = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { ScratchCleanup.remove(directory) }
 
         #expect(readRegularFilePrefix(at: directory, maxBytes: 64) == nil)
         #expect(readRegularFilePrefix(

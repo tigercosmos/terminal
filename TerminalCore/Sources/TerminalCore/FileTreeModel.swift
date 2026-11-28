@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Combine)
 import Combine
+#else
+import OpenCombine
+#endif
 import Foundation
 
 /// Flattened, lazily-expanded view of a directory tree, on this machine or on
@@ -21,8 +25,23 @@ public final class FileTreeModel: nonisolated ObservableObject {
 
     private let reportFailure: FailureReporter
 
-    public init(reportFailure: @escaping FailureReporter) {
+    /// How long one rebuild may wait for local listings read on a worker, or
+    /// nil to read them on the main actor as the tree is built.
+    private let localListingWait: TimeInterval?
+
+    /// - Parameter localListingWait: nil, the default, reads a local
+    ///   directory while the rows are built, so `items` is complete the
+    ///   moment `sync(root:)` returns. Given a duration, each local directory
+    ///   is instead listed, stat'd and sorted on a worker, and a rebuild
+    ///   waits at most that long for the answers: a small directory still
+    ///   appears in the same turn, while a folder of fifty thousand entries,
+    ///   or one on a mount that has stopped answering, fills in behind the
+    ///   view — ``status`` is ``Status/loading`` until the root arrives, and
+    ///   ``isLoading(_:)`` names an open folder still being read — instead of
+    ///   holding the main thread for as long as the read takes.
+    public init(reportFailure: @escaping FailureReporter, localListingWait: TimeInterval? = nil) {
         self.reportFailure = reportFailure
+        self.localListingWait = localListingWait
     }
 
     public struct Item: Identifiable, Equatable {
@@ -58,7 +77,8 @@ public final class FileTreeModel: nonisolated ObservableObject {
     /// What the panel has to say beyond its rows.
     public enum Status: Equatable {
         case ready
-        /// A remote listing is in flight and there is nothing to show yet.
+        /// A listing is in flight and there is nothing to show yet: a remote
+        /// one, or a local one read on a worker (see `localListingWait`).
         case loading
         /// The host could not be reached. The tree stays as it is and the
         /// panel shows this instead, until the user retries or the terminal
@@ -92,6 +112,20 @@ public final class FileTreeModel: nonisolated ObservableObject {
     /// Bumped whenever the host or root changes, so a listing that arrives
     /// after the terminal moved on is discarded rather than shown.
     private var generation: UInt = 0
+
+    /// Local listings read on a worker, by directory, and the reads in flight.
+    private var localListings: [String: LocalListing] = [:]
+    private var localRequests: [String: LocalListingRequest] = [:]
+    /// Bumped by whatever may have changed the disk under the tree — a sync,
+    /// a file operation — so each directory shown is read again. Expanding a
+    /// folder is not one: the listings already held still describe the disk.
+    private var localEpoch: UInt = 0
+    /// The epoch of the last change the tree made itself. A listing older
+    /// than that is read again however long it takes: the user is looking for
+    /// the file they just renamed.
+    private var localChangeEpoch: UInt = 0
+    /// Until when the rebuild under way may wait for worker listings.
+    private var localListingDeadline = Date.distantPast
 
     /// How long a remote listing is trusted before the panel's next tick
     /// re-fetches it. Long enough that sitting on an expanded tree is not a
@@ -135,6 +169,7 @@ public final class FileTreeModel: nonisolated ObservableObject {
         // turned off while the tree is already pointed at a guarded folder,
         // and the next tick is what has to notice.
         status = ProtectedDirectories.denies(root) ? .restricted : .ready
+        localEpoch &+= 1
         rebuild()
     }
 
@@ -205,6 +240,8 @@ public final class FileTreeModel: nonisolated ObservableObject {
         // directories have to stop counting as pending or nothing would ever
         // ask for them again.
         pendingDirectories = []
+        localListings = [:]
+        localRequests = [:]
         generation &+= 1
     }
 
@@ -223,6 +260,36 @@ public final class FileTreeModel: nonisolated ObservableObject {
         rebuild()
     }
 
+    /// Opens every folder between the root and `path`, so its row is shown
+    /// once the listings on the way have arrived. With listings read on a
+    /// worker the folders on the way are not rows yet, which is why this
+    /// takes a path rather than an item per level. A folder Terminal stays
+    /// out of stops the walk; a name that turns out not to be a folder opens
+    /// nothing, since only listed folders are ever descended into.
+    public func expandAncestors(of path: String) {
+        guard !rootPath.isEmpty, path.hasPrefix(rootPath + "/") else { return }
+        var directory = rootPath
+        var opened = false
+        for component in path.dropFirst(rootPath.count + 1).split(separator: "/").dropLast() {
+            directory += "/" + component
+            if source == .local, ProtectedDirectories.denies(directory) { break }
+            opened = expanded.insert(directory).inserted || opened
+        }
+        if opened { rebuild() }
+    }
+
+    /// Whether `item` is an open folder whose contents have not arrived yet —
+    /// the first read of it is still on a worker.
+    public func isLoading(_ item: Item) -> Bool {
+        guard item.isDirectory, expanded.contains(item.path) else { return false }
+        switch source {
+        case .local:
+            return localListings[item.path] == nil && localRequests[item.path] != nil
+        case .remote:
+            return remoteListings[item.path] == nil && pendingDirectories.contains(item.path)
+        }
+    }
+
     /// Moves `item` to the Trash, then rebuilds so it drops out of the tree.
     ///
     /// The editing operations all guard on ``isEditable`` rather than trusting
@@ -236,6 +303,8 @@ public final class FileTreeModel: nonisolated ObservableObject {
                 at: URL(fileURLWithPath: item.path), resultingItemURL: nil
             )
             expanded.remove(item.path)
+            localEpoch &+= 1
+            localChangeEpoch = localEpoch
         } catch {
             presentError(
                 String(
@@ -292,6 +361,8 @@ public final class FileTreeModel: nonisolated ObservableObject {
         do {
             try fm.moveItem(atPath: item.path, toPath: dest)
             remapExpanded(from: item.path, to: dest)
+            localEpoch &+= 1
+            localChangeEpoch = localEpoch
         } catch {
             presentError(String(localized: "Couldn’t rename to “\(trimmed)”.", bundle: .module), error.localizedDescription)
             return nil
@@ -370,6 +441,8 @@ public final class FileTreeModel: nonisolated ObservableObject {
             return nil
         }
         var createdFile: String?
+        localEpoch &+= 1
+        localChangeEpoch = localEpoch
         if draft.isDirectory {
             do {
                 try fm.createDirectory(atPath: dest, withIntermediateDirectories: false)
@@ -400,10 +473,28 @@ public final class FileTreeModel: nonisolated ObservableObject {
             return
         }
         var out: [Item] = []
+        localListingDeadline = Date().addingTimeInterval(localListingWait ?? 0)
+        let readsBefore = Set(localRequests.keys)
         appendChildren(of: rootPath, depth: 0, into: &out)
         if out != items {
             items = out
+        } else if Set(localRequests.keys) != readsBefore {
+            // A folder started or stopped loading without a row changing —
+            // `isLoading(_:)` changed, which a view draws.
+            objectWillChange.send()
         }
+        if readsLocalListingsOnWorker {
+            // Nothing to show for the root until its first listing lands.
+            if status == .ready, localListings[rootPath] == nil, localRequests[rootPath] != nil {
+                status = .loading
+            } else if status == .loading, localListings[rootPath] != nil {
+                status = .ready
+            }
+        }
+    }
+
+    private var readsLocalListingsOnWorker: Bool {
+        localListingWait != nil && source == .local
     }
 
     private func appendChildren(of dir: String, depth: Int, into out: inout [Item]) {
@@ -418,11 +509,17 @@ public final class FileTreeModel: nonisolated ObservableObject {
                 )
             )
         }
-        guard let entries = entries(in: dir) else { return }
-
-        let children = entries
-            .filter { $0.name != ".git" }
-            .map { entry in
+        let children: [Item]
+        if readsLocalListingsOnWorker {
+            // Listed, filtered and sorted on the worker already: the sort is
+            // most of the cost of a large folder.
+            guard let listed = workerEntries(in: dir) else { return }
+            children = listed.map {
+                Item(name: $0.name, path: $0.path, isDirectory: $0.isDirectory, depth: depth)
+            }
+        } else {
+            guard let entries = entries(in: dir) else { return }
+            children = Self.ordered(entries).map { entry in
                 Item(
                     name: entry.name,
                     path: (dir as NSString).appendingPathComponent(entry.name),
@@ -430,10 +527,7 @@ public final class FileTreeModel: nonisolated ObservableObject {
                     depth: depth
                 )
             }
-            .sorted { a, b in
-                if a.isDirectory != b.isDirectory { return a.isDirectory }
-                return a.name.localizedStandardCompare(b.name) == .orderedAscending
-            }
+        }
 
         for child in children {
             out.append(child)
@@ -443,29 +537,23 @@ public final class FileTreeModel: nonisolated ObservableObject {
         }
     }
 
+    /// The rows' order: folders first, then names as Finder sorts them, with
+    /// `.git` left out.
+    private nonisolated static func ordered(_ entries: [Entry]) -> [Entry] {
+        entries
+            .filter { $0.name != ".git" }
+            .sorted { a, b in
+                if a.isDirectory != b.isDirectory { return a.isDirectory }
+                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
+    }
+
     /// The contents of `dir`, or nil when there are none to show yet — an
     /// unreadable directory locally, a listing still in flight remotely.
     private func entries(in dir: String) -> [Entry]? {
         switch source {
         case .local:
-            // Before the listing, not after: reading a guarded folder is what
-            // raises the privacy prompt, so the refusal has to come first.
-            guard !ProtectedDirectories.denies(dir) else { return nil }
-            let fm = FileManager.default
-            guard let names = try? fm.contentsOfDirectory(atPath: dir) else { return nil }
-            return names.map { name in
-                let path = (dir as NSString).appendingPathComponent(name)
-                // A guarded child is one of the folders macOS names, all of
-                // which are directories — reported as one without asking, so
-                // that drawing the row of a folder we won't open doesn't
-                // become the one call that touches it.
-                guard !ProtectedDirectories.denies(path) else {
-                    return Entry(name: name, isDirectory: true)
-                }
-                var isDirectory: ObjCBool = false
-                fm.fileExists(atPath: path, isDirectory: &isDirectory)
-                return Entry(name: name, isDirectory: isDirectory.boolValue)
-            }
+            return Self.localEntries(in: dir)
         case .remote(let destination):
             guard let listing = remoteListings[dir] else {
                 requestRemoteListing(of: dir, from: destination)
@@ -476,6 +564,193 @@ public final class FileTreeModel: nonisolated ObservableObject {
             }
             return listing.entries
         }
+    }
+
+    /// A local directory's contents, read straight off the file system.
+    private nonisolated static func localEntries(in dir: String) -> [Entry]? {
+        // Before the listing, not after: reading a guarded folder is what
+        // raises the privacy prompt, so the refusal has to come first.
+        guard !ProtectedDirectories.denies(dir) else { return nil }
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: dir) else { return nil }
+        return names.map { name in
+            let path = (dir as NSString).appendingPathComponent(name)
+            // A guarded child is one of the folders macOS names, all of
+            // which are directories — reported as one without asking, so
+            // that drawing the row of a folder we won't open doesn't
+            // become the one call that touches it.
+            guard !ProtectedDirectories.denies(path) else {
+                return Entry(name: name, isDirectory: true)
+            }
+            var isDirectory: ObjCBool = false
+            fm.fileExists(atPath: path, isDirectory: &isDirectory)
+            return Entry(name: name, isDirectory: isDirectory.boolValue)
+        }
+    }
+
+    // MARK: - Local listings on a worker
+
+    /// One row of a worker listing, its path already joined.
+    private nonisolated struct ListedEntry: Sendable {
+        let name: String
+        let path: String
+        let isDirectory: Bool
+    }
+
+    private struct LocalListing {
+        /// Nil for a directory that could not be read.
+        let entries: [ListedEntry]?
+        let epoch: UInt
+        let loadedAt: Date
+        /// How long the read took, which bounds how often it is repeated.
+        let duration: TimeInterval
+    }
+
+    /// A read in flight. The rebuild that started it may wait on it for a
+    /// moment; whoever takes the answer first — that wait, or the hop back to
+    /// the main actor when it lands — consumes it.
+    private nonisolated final class LocalListingRequest: @unchecked Sendable {
+        let directory: String
+        let epoch: UInt
+        let generation: UInt
+        private let lock = NSLock()
+        private let finished = DispatchSemaphore(value: 0)
+        private var answer: (entries: [ListedEntry]?, duration: TimeInterval)?
+
+        init(directory: String, epoch: UInt, generation: UInt) {
+            self.directory = directory
+            self.epoch = epoch
+            self.generation = generation
+        }
+
+        func finish(_ entries: [ListedEntry]?, duration: TimeInterval) {
+            lock.lock()
+            answer = (entries, duration)
+            lock.unlock()
+            finished.signal()
+        }
+
+        /// The answer, once there is one, waiting no later than `deadline`.
+        func answer(waitingUntil deadline: Date) -> (entries: [ListedEntry]?, duration: TimeInterval)? {
+            if let answer = current() { return answer }
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else { return nil }
+            _ = finished.wait(timeout: .now() + remaining)
+            return current()
+        }
+
+        private func current() -> (entries: [ListedEntry]?, duration: TimeInterval)? {
+            lock.lock()
+            defer { lock.unlock() }
+            return answer
+        }
+    }
+
+    /// A slow read is repeated at most this share of the time, so a huge
+    /// folder left open does not keep a core busy re-reading it on every sync.
+    /// A read quicker than `slowLocalListing` is always repeated.
+    private static let localListingDutyCycle = 0.05
+    private static let slowLocalListing: TimeInterval = 0.02
+
+    /// What a rebuild shows for `dir`: its listing when one is current, or
+    /// arrives within the rebuild's wait; otherwise the last one there was,
+    /// with a fresh read on its way, or nothing yet.
+    private func workerEntries(in dir: String) -> [ListedEntry]? {
+        guard !ProtectedDirectories.denies(dir) else { return nil }
+        let held = localListings[dir]
+        if let held {
+            if held.epoch == localEpoch { return held.entries }
+            let age = Date().timeIntervalSince(held.loadedAt)
+            if held.epoch >= localChangeEpoch, let window = repeatWindow(held.duration), age < window {
+                // Older than the sync that asked, and kept anyway so a huge
+                // folder is not re-read on every one. Kept for the window
+                // alone: without a read booked for its end, the rows stayed
+                // a pre-sync snapshot until some later sync came along.
+                scheduleReread(of: dir, after: window - age)
+                return held.entries
+            }
+        }
+        // A read begun before the tree's own last change may not have seen it.
+        let inFlight = localRequests[dir].flatMap { $0.epoch >= localChangeEpoch ? $0 : nil }
+        let request = inFlight ?? startLocalListing(of: dir)
+        if let answer = request.answer(waitingUntil: localListingDeadline) {
+            store(answer, for: request)
+            // A read already under way when the sync came is shared rather
+            // than doubled, but it may have listed the folder before whatever
+            // the sync is about; one more pass reads it again (or books the
+            // read, for a folder too slow to repeat at once).
+            if request.epoch != localEpoch { scheduleReread(of: dir, after: 0) }
+            return answer.entries
+        }
+        return held?.entries
+    }
+
+    /// How long a listing that took `duration` is shown before a sync reads
+    /// it again, or nil to read it again on every sync. Settable so a test
+    /// can make a small folder count as slow.
+    var repeatWindow: (_ duration: TimeInterval) -> TimeInterval? = { duration in
+        duration >= FileTreeModel.slowLocalListing ? duration / FileTreeModel.localListingDutyCycle : nil
+    }
+
+    /// Directories with a rebuild booked to read them again.
+    private var rereads: Set<String> = []
+
+    /// Rebuilds after `delay`, which reads `dir` again if it is still shown
+    /// and its listing is still older than the last sync. One booking per
+    /// directory at a time; a move to another root cancels it.
+    private func scheduleReread(of dir: String, after delay: TimeInterval) {
+        guard rereads.insert(dir).inserted else { return }
+        let generation = generation
+        Task { [weak self] in
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard let self else { return }
+            self.rereads.remove(dir)
+            guard self.generation == generation, self.readsLocalListingsOnWorker else { return }
+            self.rebuild()
+        }
+    }
+
+    private func startLocalListing(of dir: String) -> LocalListingRequest {
+        let request = LocalListingRequest(directory: dir, epoch: localEpoch, generation: generation)
+        localRequests[dir] = request
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let start = Date()
+            let entries = Self.localEntries(in: dir).map { entries in
+                Self.ordered(entries).map { entry in
+                    ListedEntry(
+                        name: entry.name,
+                        path: (dir as NSString).appendingPathComponent(entry.name),
+                        isDirectory: entry.isDirectory
+                    )
+                }
+            }
+            request.finish(entries, duration: Date().timeIntervalSince(start))
+            // Whether or not the rebuild already took it: the hop is what
+            // shows an answer that came too late for the wait.
+            Task { @MainActor [weak self] in self?.deliver(request) }
+        }
+        return request
+    }
+
+    private func store(
+        _ answer: (entries: [ListedEntry]?, duration: TimeInterval), for request: LocalListingRequest
+    ) {
+        guard localRequests[request.directory] === request else { return }
+        localRequests[request.directory] = nil
+        localListings[request.directory] = LocalListing(
+            entries: answer.entries, epoch: request.epoch, loadedAt: Date(), duration: answer.duration
+        )
+    }
+
+    /// A read that landed after its rebuild stopped waiting.
+    private func deliver(_ request: LocalListingRequest) {
+        guard request.generation == generation, localRequests[request.directory] === request,
+              let answer = request.answer(waitingUntil: .distantPast) else { return }
+        let before = items
+        store(answer, for: request)
+        rebuild()
+        // An empty folder's listing changes no row, but it is no longer loading.
+        if items == before { objectWillChange.send() }
     }
 
     // MARK: - Remote listings

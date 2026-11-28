@@ -24,7 +24,7 @@ struct KeroCodexPluginTests {
     }
 
     private func cleanUp() {
-        try? FileManager.default.removeItem(at: root)
+        ScratchCleanup.remove(root)
     }
 
     /// The layout Codex reads: an index under `.agents/plugins`, and a
@@ -80,6 +80,69 @@ struct KeroCodexPluginTests {
         #expect(!KeroCodexPlugin.isCurrent(codexHome: codexHome, hooks: hooks))
         try hooks.write(to: cached.appendingPathComponent("hooks.json"))
         #expect(KeroCodexPlugin.isCurrent(codexHome: codexHome, hooks: hooks))
+    }
+
+    /// A formatter may respell Codex's headers. Every spelling TOML gives
+    /// the same table still counts as Terminal's entry, so turning the
+    /// setting off still runs `codex plugin remove`; a different table never
+    /// does.
+    @Test func equivalentSpellingsOfTheHeadersAreRecognized() throws {
+        // Left behind in the temporary directory: no tree is deleted here.
+        let codexHome = root.appendingPathComponent("codex", isDirectory: true)
+        try FileManager.default.createDirectory(at: codexHome, withIntermediateDirectories: true)
+        let config = codexHome.appendingPathComponent("config.toml")
+        let installed = [
+            "[plugins.'terminal-agent-state@terminal-agent-integrations']",
+            "[ plugins . \"terminal-agent-state@terminal-agent-integrations\" ]  # Terminal",
+            "\t[\"plugins\".'terminal-agent-state@terminal-agent-integrations']",
+            "[plugins.\"terminal-agent-state\\u0040terminal\"]\n[marketplaces.'terminal-agent-integrations']",
+            "[\"marketplaces\" . \"terminal-agent-integrations\"]",
+            "[ marketplaces.terminal-agent-integrations ]\r\nsource_type = \"local\"\r\n",
+        ]
+        for text in installed {
+            try text.write(to: config, atomically: true, encoding: .utf8)
+            #expect(KeroCodexPlugin.isInstalled(codexHome: codexHome), "\(text)")
+        }
+        let other = [
+            "[plugins.\"terminal-agent-state@elsewhere\"]",
+            "[[plugins.'terminal-agent-state@terminal-agent-integrations']]",
+            "[plugins.'terminal-agent-state@terminal-agent-integrations'.extra]",
+            "[marketplaces.terminal-agent-integrations] trailing",
+            "# [marketplaces.terminal-agent-integrations]",
+            "name = \"[marketplaces.terminal-agent-integrations\"",
+            "[plugins.\"terminal-agent-state@terminal-agent-integrations]",
+        ]
+        for text in other {
+            try text.write(to: config, atomically: true, encoding: .utf8)
+            #expect(!KeroCodexPlugin.isInstalled(codexHome: codexHome), "\(text)")
+        }
+
+        // And the check of the cached hooks reads the plugin's table the
+        // same way.
+        try "[plugins.'terminal-agent-state@terminal-agent-integrations']\nenabled = true\n"
+            .write(to: config, atomically: true, encoding: .utf8)
+        let cached = codexHome.appendingPathComponent(
+            "plugins/cache/terminal-agent-integrations/terminal-agent-state/\(KeroCodexPlugin.version)/hooks",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: cached, withIntermediateDirectories: true)
+        try hooks.write(to: cached.appendingPathComponent("hooks.json"))
+        #expect(KeroCodexPlugin.isCurrent(codexHome: codexHome, hooks: hooks))
+    }
+
+    @Test func aHeadersKeysAreReadInEachSpelling() {
+        let id = "terminal-agent-state@terminal-agent-integrations"
+        #expect(KeroCodexPlugin.tableHeaderKeys("[plugins.\"\(id)\"]") == ["plugins", id])
+        #expect(KeroCodexPlugin.tableHeaderKeys("[plugins.'\(id)']") == ["plugins", id])
+        #expect(KeroCodexPlugin.tableHeaderKeys("  [ plugins\t.\t'\(id)' ]\t# note") == ["plugins", id])
+        #expect(KeroCodexPlugin.tableHeaderKeys("[a.\"b\\\"c\\\\d\"]") == ["a", "b\"c\\d"])
+        // A literal key keeps its backslashes as written.
+        #expect(KeroCodexPlugin.tableHeaderKeys("[a.'b\\c']") == ["a", "b\\c"])
+        #expect(KeroCodexPlugin.tableHeaderKeys("[a.\"b\\u0040c\"]") == nil)
+        #expect(KeroCodexPlugin.tableHeaderKeys("[a..b]") == nil)
+        #expect(KeroCodexPlugin.tableHeaderKeys("[]") == nil)
+        #expect(KeroCodexPlugin.tableHeaderKeys("[a.b") == nil)
+        #expect(KeroCodexPlugin.tableHeaderKeys("key = 1") == nil)
     }
 
     @Test func codexHomeFollowsTheEnvironment() {

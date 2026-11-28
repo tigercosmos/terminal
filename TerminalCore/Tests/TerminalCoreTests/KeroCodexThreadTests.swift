@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 import Testing
 
@@ -33,7 +37,7 @@ struct KeroCodexThreadTests {
 
     @Test func liveThreadsAreTheLockFilesAndNothingElse() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let locks = home.appendingPathComponent("thread-writer-locks")
         try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
         for name in [
@@ -50,7 +54,7 @@ struct KeroCodexThreadTests {
 
     @Test func theRolloutIsFoundInTheNewestDayBySuffix() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let older = try writeRollout(home: home, day: "2026/10/31", id: first)
         let newer = try writeRollout(home: home, day: "2026/11/02", id: first)
         _ = try writeRollout(home: home, day: "2026/11/02", id: second)
@@ -78,7 +82,7 @@ struct KeroCodexThreadTests {
     /// conversation, and here it is not even JSON.
     @Test func theHeaderIsReadWithoutTheRestOfTheFile() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let url = try writeRollout(
             home: home, day: "2026/11/02", id: first, cwd: "/Users/me/terminal",
             timestamp: "2026-11-02T07:05:54.248Z", originator: "codex-tui",
@@ -95,7 +99,7 @@ struct KeroCodexThreadTests {
 
     @Test func aHeaderWithoutATimestampFallsBackToTheFile() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let url = try writeRollout(home: home, day: "2026/11/02", id: first, timestamp: nil)
         let thread = try #require(KeroAgentResume.codexThread(id: first, rolloutURL: url))
         #expect(abs(thread.createdAt.timeIntervalSinceNow) < 60)
@@ -103,7 +107,7 @@ struct KeroCodexThreadTests {
 
     @Test func aHeaderForAnotherThreadOrOfAnotherKindIsRejected() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let url = try writeRollout(home: home, day: "2026/11/02", id: first)
         #expect(KeroAgentResume.codexThread(id: second, rolloutURL: url) == nil)
 
@@ -122,7 +126,7 @@ struct KeroCodexThreadTests {
     /// guessed at from a truncated line.
     @Test func aHeaderLongerThanTheReadIsNotParsed() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let url = try writeRollout(
             home: home, day: "2026/11/02", id: first,
             instructions: String(repeating: "y", count: 70 * 1024)
@@ -132,7 +136,7 @@ struct KeroCodexThreadTests {
 
     @Test func liveThreadsComposeLocksRolloutsAndHeaders() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let locks = home.appendingPathComponent("thread-writer-locks")
         try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
         // `second` is live but its rollout is missing; `third` has a rollout
@@ -156,7 +160,7 @@ struct KeroCodexThreadTests {
     /// some writer appeared; the header read has to give up instead.
     @Test func aFIFOInPlaceOfTheRolloutIsNotRead() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let directory = home.appendingPathComponent("sessions/2026/11/02", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let fifo = directory.appendingPathComponent("rollout-2026-11-02T07-05-54-\(first).jsonl")
@@ -168,7 +172,7 @@ struct KeroCodexThreadTests {
 
     @Test func theRolloutsModificationTimeIsRecorded() throws {
         let home = try makeCodexHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let url = try writeRollout(home: home, day: "2026/10/01", id: first)
         let written = Date(timeIntervalSince1970: 1_793_700_000)
         try FileManager.default.setAttributes(
@@ -260,7 +264,7 @@ struct KeroCodexThreadTests {
         try FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true
         )
-        defer { try? FileManager.default.removeItem(atPath: directory) }
+        defer { ScratchCleanup.remove(atPath: directory) }
         let threads = [thread(first, cwd: "/private" + directory, after: 1)]
         #expect(KeroAgentResume.attributeCodexThread(
             threads: threads, cwd: directory, startedAt: start, claimed: []

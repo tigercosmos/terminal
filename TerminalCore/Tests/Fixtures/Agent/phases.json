@@ -1,0 +1,6 @@
+{
+  "about": "The agent lifecycle names of the automation protocol, in declaration order. `agent.get` writes one as an agent's `state` and one as its `authority`; `agent.report` accepts the `reportable` states; `terminal +agent wait --state` accepts every state. Changing one is a protocol change: scripts and agent skills match these strings.",
+  "phases": ["created", "working", "blocked", "done", "idle", "unknown"],
+  "reportable": ["working", "blocked", "done", "idle", "unknown"],
+  "authorities": ["integration", "process", "command"]
+}

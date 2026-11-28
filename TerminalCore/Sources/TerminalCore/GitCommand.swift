@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Dispatch
 import Foundation
 
@@ -111,14 +115,57 @@ public nonisolated enum GitCommand {
             args, in: directory, allowingRepositoryHooks: allowingRepositoryHooks,
             timeout: timeout
         )
-        // Undecodable output is treated as no output rather than repaired: the
-        // callers parse NUL-delimited records where a replacement character
-        // would silently become part of a path.
+        // Undecodable output is treated as no output rather than repaired: a
+        // replacement character would silently become part of a path. Output
+        // made of records — a status, a file list — is read through
+        // `records(_:separatedBy:)` instead, so one undecodable file name costs
+        // only its own record rather than the whole answer.
         return (
             result.status,
             String(data: result.stdout, encoding: .utf8) ?? "",
             result.stderr
         )
+    }
+
+    /// One record of Git's output — a NUL-delimited field, or a line —
+    /// decoded on its own.
+    public nonisolated struct Record: Equatable, Sendable {
+        /// The record as text. When it is not ``isExact`` every byte that was
+        /// not UTF-8 has become U+FFFD, which leaves the ASCII markers Git
+        /// writes (a status letter, `# branch.oid`) readable and is good for
+        /// nothing else: a path is only ever read from ``exact``.
+        public let text: String
+        /// Whether the bytes were valid UTF-8, so ``text`` is exactly them.
+        public let isExact: Bool
+
+        /// The text, or nil when the record did not decode. A file name holding
+        /// a byte that is not UTF-8 — legal on Linux, where a name is any bytes
+        /// but NUL and `/` — cannot be named back to Git or the file system
+        /// through a repaired string, so it is left out rather than shown as a
+        /// different file.
+        public var exact: String? { isExact ? text : nil }
+
+        public init(_ bytes: some Collection<UInt8>) {
+            if let decoded = String(validating: bytes, as: UTF8.self) {
+                text = decoded
+                isExact = true
+            } else {
+                text = String(decoding: bytes, as: UTF8.self)
+                isExact = false
+            }
+        }
+    }
+
+    /// `output` split at every `separator` byte, each piece decoded on its own,
+    /// empty pieces included — the framing of `-z` output depends on them.
+    public static func records(_ output: Data, separatedBy separator: UInt8 = 0) -> [Record] {
+        output.split(separator: separator, omittingEmptySubsequences: false).map(Record.init)
+    }
+
+    /// The pieces of newline- or NUL-delimited `output` that decoded, empty
+    /// ones dropped: a list of names, where an undecodable one is left out.
+    public static func names(_ output: Data, separatedBy separator: UInt8 = 0x0A) -> [String] {
+        records(output, separatedBy: separator).compactMap(\.exact).filter { !$0.isEmpty }
     }
 
     /// Runs Git and hands back its original bytes.
@@ -127,6 +174,9 @@ public nonisolated enum GitCommand {
     /// embedded NULs cannot be mistaken for an empty text file. `maxBytes`
     /// caps what is retained, keeping one byte past the ceiling so a payload
     /// sitting exactly on it can be told from one that runs over.
+    ///
+    /// `timeout` bounds the command wherever it runs. A command on another
+    /// machine always has one: ``remoteTimeout`` when the caller gave none.
     public static func runData(
         _ args: [String], in directory: GitDirectory,
         allowingRepositoryHooks: Bool = false,
@@ -150,6 +200,7 @@ public nonisolated enum GitCommand {
             arguments: ["git", "-C", directory.path] + arguments,
             maxBytes: maxBytes,
             input: input,
+            timeout: timeout ?? remoteTimeout,
             on: remote
         )
         // Everything the far side wrote is remote-influenced text on its way
@@ -158,18 +209,33 @@ public nonisolated enum GitCommand {
         return (result.status, result.stdout, RemoteFileService.sanitized(result.stderr))
     }
 
+    /// The deadline a command on another machine runs under when its caller
+    /// set none. `ConnectTimeout` bounds only the dial: once the connection
+    /// — or the control master it rides — is up, a host whose Git or
+    /// filesystem has stopped answering holds the worker, and the ssh
+    /// process, for as long as the connection lasts, and every later refresh
+    /// adds another. Everything Terminal runs on another machine is a read —
+    /// a remote repository is shown, never changed — so no command there has
+    /// a reason to take longer than this.
+    public static let remoteTimeout: TimeInterval = 60
+
     /// Which of `names` exist directly inside `directory`.
     ///
     /// Used to read the markers Git leaves in a repository's own directory for
     /// an interrupted rebase or merge, which no plumbing command reports.
-    public static func existingNames(_ names: [String], in directory: GitDirectory) -> Set<String> {
+    /// `timeout` bounds the round trip to a remote directory, and defaults to
+    /// ``remoteTimeout``; a local one is a few `stat`s.
+    public static func existingNames(
+        _ names: [String], in directory: GitDirectory, timeout: TimeInterval? = nil
+    ) -> Set<String> {
         guard let remote = directory.remote else {
             guard !ProtectedDirectories.denies(directory.path) else { return [] }
             let fm = FileManager.default
             return Set(names.filter { fm.fileExists(atPath: directory.appending($0)) })
         }
         let result = RemoteFileService.execute(
-            script: existsScript, arguments: [directory.path] + names, on: remote
+            script: existsScript, arguments: [directory.path] + names,
+            timeout: timeout ?? remoteTimeout, on: remote
         )
         guard result.status == 0 else { return [] }
         // NUL-terminated because the caller compares against names it supplied
@@ -231,10 +297,17 @@ public nonisolated enum GitCommand {
         process.terminationHandler = { _ in processExited.signal() }
 
         do {
-            try process.run()
+            try process.runWithDefaultSignals()
         } catch {
             return (-1, Data(), error.localizedDescription)
         }
+        // On Linux, Foundation hears of the exit only once every helper Git
+        // left behind has exited too; see ChildProcessExitLinux.swift.
+        #if os(Linux)
+        let child = ChildProcessExit(process, signalling: processExited)
+        #else
+        let child = process
+        #endif
         if let input {
             // Written on another queue: a buffer larger than the pipe blocks
             // until Git drains it, and Git will not drain it while nothing is
@@ -248,6 +321,7 @@ public nonisolated enum GitCommand {
         let outData = PipeData()
         let errData = PipeData()
         let readers = DispatchGroup()
+        let stopReading = ReadStop()
         // Dedicated threads, not the global pool. Several panes can be in here
         // at once from Swift's cooperative executor — restored diff tabs all
         // loading at launch — and each one blocks below until its pipes reach
@@ -259,14 +333,14 @@ public nonisolated enum GitCommand {
         let readerQualityOfService = Thread.current.qualityOfService
         readers.enter()
         let stdoutReader = Thread {
-            outData.value = read(stdout.fileHandleForReading, retaining: maxBytes)
+            outData.value = drain(stdout.fileHandleForReading, retaining: maxBytes, until: stopReading)
             readers.leave()
         }
         stdoutReader.qualityOfService = readerQualityOfService
         stdoutReader.start()
         readers.enter()
         let stderrReader = Thread {
-            errData.value = stderr.fileHandleForReading.readDataToEndOfFile()
+            errData.value = drain(stderr.fileHandleForReading, retaining: nil, until: stopReading)
             readers.leave()
         }
         stderrReader.qualityOfService = readerQualityOfService
@@ -276,19 +350,35 @@ public nonisolated enum GitCommand {
         if let timeout {
             timedOut = processExited.wait(timeout: .now() + timeout) == .timedOut
             if timedOut {
-                process.terminate()
+                if child.isRunning { signal(process, SIGTERM) }
                 if processExited.wait(timeout: .now() + 1) == .timedOut {
                     // Git can launch a helper that ignores SIGTERM — a
                     // credential prompt is the usual one. It is our child, so
                     // force it down rather than wait forever for pipe EOF.
-                    Darwin.kill(process.processIdentifier, SIGKILL)
-                    process.waitUntilExit()
+                    if child.isRunning { signal(process, SIGKILL) }
+                    child.waitUntilExit()
                 }
             }
         } else {
-            process.waitUntilExit()
+            child.waitUntilExit()
         }
-        readers.wait()
+        stopReading.gitExited()
+        // Git has exited, so everything it wrote is already in the pipes. EOF
+        // is another matter: a helper Git started — a transport, a credential
+        // helper, a partial clone's object fetch — inherits both pipes and
+        // can hold them open long after Git is gone, killed or not. Waiting
+        // for that EOF is what let a timeout run past its deadline for as
+        // long as the helper lived. So the readers get a moment to take what
+        // is there and are then stopped, and our ends of the pipes closed:
+        // a helper still writing gets EPIPE instead of a full pipe nobody
+        // will ever drain. A raised stop is the end of a reader's wait
+        // whatever the pipe is doing (see `drain`), so this wait is short.
+        if readers.wait(timeout: .now() + readerGrace) == .timedOut {
+            stopReading.raise()
+            readers.wait()
+        }
+        try? stdout.fileHandleForReading.close()
+        try? stderr.fileHandleForReading.close()
 
         var errorOutput = String(data: errData.value, encoding: .utf8) ?? ""
         if timedOut {
@@ -296,7 +386,7 @@ public nonisolated enum GitCommand {
             errorOutput += String(localized: "Git did not respond in time.", bundle: .module)
             return (timedOutStatus, outData.value, errorOutput)
         }
-        return (process.terminationStatus, outData.value, errorOutput)
+        return (child.terminationStatus, outData.value, errorOutput)
     }
 
     /// Exit status standing for "we stopped waiting". Not one Git can return:
@@ -304,25 +394,114 @@ public nonisolated enum GitCommand {
     /// be started at all.
     public static let timedOutStatus: Int32 = -2
 
-    /// Drains `handle`, keeping at most `limit` bytes plus one. Everything past
-    /// that is read and dropped: the index can change between a `cat-file -s`
-    /// size check and this read while an agent is working, and a Git process
-    /// nobody reads from blocks.
-    private static func read(_ handle: FileHandle, retaining limit: Int?) -> Data {
-        guard let limit else { return handle.readDataToEndOfFile() }
+    /// How long the pipe readers may go on after Git itself has exited.
+    private static let readerGrace: TimeInterval = 1
+
+    /// How much more each pipe may give once Git has exited. Everything Git
+    /// wrote is in the pipe by then — a full pipe blocks the writer — and a
+    /// pipe holds 64 KiB unless resized, a megabyte at most; whatever comes
+    /// past that is a helper Git left behind, which `yes`-like can write
+    /// hundreds of megabytes in the grace period alone.
+    static let afterExitBudget = 1 << 20
+
+    /// Ends Git with `signal` — and, where it leads a process group of its
+    /// own, everything else in that group: an alias's shell, a credential
+    /// helper, a transport, which would otherwise outlive the command they
+    /// served and go on holding or filling its pipes. Foundation on Linux
+    /// starts every child as the leader of a new group in the same session;
+    /// on Darwin the child shares the app's group, and only the child is
+    /// signalled, as before. Never group 0, 1 or the app's own: the group
+    /// is Git's PID, and only one that Git itself leads.
+    ///
+    /// Only while Git has not been reaped, so its PID — and the group named
+    /// after it — cannot have been handed to anything else. One rule with
+    /// `RemoteFileService`, which ends ssh the same way:
+    /// ``ChildProcessSignals/end(_:with:)``.
+    private static func signal(_ process: Process, _ signal: Int32) {
+        ChildProcessSignals.end(process, with: signal)
+    }
+
+    /// Drains `handle` to EOF, keeping at most `limit` bytes plus one.
+    /// Everything past that is read and dropped: the index can change between
+    /// a `cat-file -s` size check and this read while an agent is working,
+    /// and a Git process nobody reads from blocks.
+    ///
+    /// Waits in `poll` rather than in `read`, a tenth of a second at a time,
+    /// so that `stop` is noticed: a `read` blocked on a pipe that a helper
+    /// holds open would otherwise never return. Once Git has exited, at most
+    /// ``afterExitBudget`` more is taken. Once `stop` is raised, one more read
+    /// takes what the pipe holds and the drain returns — whether or not more
+    /// is waiting: a helper that goes on writing can keep the pipe ready,
+    /// and a drain that waited for a quiet moment waited on the helper.
+    private static func drain(_ handle: FileHandle, retaining limit: Int?, until stop: ReadStop) -> Data {
+        let descriptor = handle.fileDescriptor
         var kept = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        var afterExit = 0
         while true {
-            guard let chunk = try? handle.read(upToCount: 64 * 1024), !chunk.isEmpty else {
+            let stopping = stop.isRaised
+            let exited = stopping || stop.hasGitExited
+            var request = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&request, 1, stopping ? 0 : 100)
+            if ready < 0 {
+                if errno == EINTR { continue }
                 break
             }
-            let remaining = limit + 1 - kept.count
-            if remaining > 0 { kept.append(chunk.prefix(remaining)) }
+            if ready == 0 {
+                if stopping { break }
+                continue
+            }
+            // Ready means data or EOF, so this read does not wait.
+            let count = Darwin.read(descriptor, &buffer, buffer.count)
+            if count > 0 {
+                let room = limit.map { max(0, $0 + 1 - kept.count) } ?? count
+                kept.append(contentsOf: buffer.prefix(min(count, room)))
+                if exited {
+                    afterExit += count
+                    if afterExit > afterExitBudget { break }
+                }
+            } else if count == 0 || (errno != EINTR && errno != EAGAIN) {
+                break
+            }
+            if stopping { break }
         }
         return kept
     }
 
     private final class PipeData: @unchecked Sendable {
         var value = Data()
+    }
+
+    /// Tells the pipe readers that Git has exited, and then to stop waiting
+    /// for EOF. Set from the thread running Git, read from the readers'.
+    private final class ReadStop: @unchecked Sendable {
+        private let lock = NSLock()
+        private var raised = false
+        private var exited = false
+
+        var isRaised: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return raised
+        }
+
+        var hasGitExited: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return exited
+        }
+
+        func gitExited() {
+            lock.lock()
+            exited = true
+            lock.unlock()
+        }
+
+        func raise() {
+            lock.lock()
+            raised = true
+            lock.unlock()
+        }
     }
 }
 
@@ -360,7 +539,10 @@ extension RemoteRoot {
         connection: SSHConnection?,
         on destination: RemoteShellDestination
     ) -> RemoteRoot? {
-        if let report {
+        // Held to what the `/proc` answer is held to: a relative path or one
+        // with control characters is no directory to run Git in, so such a
+        // report is passed over as though the shell had said nothing.
+        if let report, isUsablePath(report.path) {
             // A report has to be placed before it can be believed. The name a
             // shell gives is its own hostname, which is rarely the way the user
             // spelled the destination — an `ssh_config` alias never matches —
@@ -375,6 +557,14 @@ extension RemoteRoot {
         }
         guard let connection else { return .loginDirectory }
         return GitCommand.shellDirectory(of: connection, on: destination)
+    }
+
+    /// An absolute path with nothing in it that a terminal could not print:
+    /// a remote directory is about to be shown, and to become the directory
+    /// Git runs in.
+    public nonisolated static func isUsablePath(_ path: String) -> Bool {
+        path.hasPrefix("/")
+            && !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
     }
 }
 
@@ -424,17 +614,19 @@ extension GitCommand {
             + connection.ports.prefix(8).map { "\($0.client):\($0.server)" }
         let result = RemoteFileService.execute(
             script: shellDirectoryScript, arguments: arguments,
-            maxBytes: 8192, on: destination
+            maxBytes: 8192, timeout: remoteTimeout, on: destination
         )
         // ssh reports its own failures as 255; anything else came from the
-        // script, which means the host answered.
-        guard result.status != 255 else { return nil }
-        guard result.status == 0 else { return .loginDirectory }
-        let path = String(decoding: result.stdout, as: UTF8.self)
-        // An absolute path with nothing in it that a terminal could not print:
-        // this is about to be shown, and to become the directory Git runs in.
-        guard path.hasPrefix("/"),
-              !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+        // script, which means the host answered — except a command that ran
+        // out of time, answered without end or never ran (the negative
+        // statuses `RemoteFileService` gives those), which is a host that did
+        // not.
+        guard result.status != 255, result.status >= 0 else { return nil }
+        guard result.status == 0,
+              // Exactly the bytes the host has: a directory whose name is not
+              // UTF-8, repaired with replacement characters, names another.
+              let path = String(validating: result.stdout, as: UTF8.self),
+              RemoteRoot.isUsablePath(path)
         else { return .loginDirectory }
         return .located(path)
     }
@@ -508,10 +700,11 @@ extension GitCommand {
     /// be reached or said nothing usable.
     private nonisolated static func probe(script: String, on destination: RemoteShellDestination) -> String? {
         let result = RemoteFileService.execute(
-            script: script, arguments: [], maxBytes: 4096, on: destination
+            script: script, arguments: [], maxBytes: 4096, timeout: remoteTimeout, on: destination
         )
-        guard result.status == 0 else { return nil }
-        let value = String(decoding: result.stdout, as: UTF8.self)
+        // Not UTF-8 is nothing usable: `pwd`'s answer becomes a path.
+        guard result.status == 0, let text = String(validating: result.stdout, as: UTF8.self) else { return nil }
+        let value = text
             .split(whereSeparator: \.isNewline)
             .first
             .map(String.init)?

@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
+#endif
 import Foundation
 
 /// One request from the bundled `terminal` executable to its owning app.

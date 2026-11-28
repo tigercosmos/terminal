@@ -1,0 +1,29 @@
+{
+  "projects": [
+    {
+      "customName": "legacy",
+      "tabs": [
+        {"session": {"workingDirectory": "/srv/fixture/a"}},
+        {
+          "columns": [
+            {"panes": [
+              {"content": {"session": {"workingDirectory": "/srv/fixture/b"}}, "weight": 1},
+              {"content": {"session": {"workingDirectory": "/srv/fixture/c"}}, "weight": 1}
+            ], "weight": 1},
+            {"panes": [
+              {"content": {"file": {"path": "/srv/fixture/d.md", "editorState": null}}, "weight": 1}
+            ], "weight": 1}
+          ],
+          "focusedColumn": 1,
+          "focusedRow": 0
+        }
+      ],
+      "selectedTabIndex": 1
+    },
+    {
+      "tabs": [{"session": {"workingDirectory": "/srv/fixture/e"}}],
+      "selectedTabIndex": null
+    }
+  ],
+  "selectedProjectIndex": 0
+}

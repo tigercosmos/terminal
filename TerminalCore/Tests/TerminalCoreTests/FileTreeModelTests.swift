@@ -8,7 +8,8 @@ import Testing
 
 @testable import TerminalCore
 
-/// Removes the fixture trees a test made, at the end of that test.
+/// Removes the fixture trees a test made, at the end of that test (leaves
+/// them in the temporary directory on Linux; see `ScratchCleanup`).
 ///
 /// Not a `deinit` on the tree itself: a test that stops mentioning its tree
 /// half way through — most of them do, since the model is what is being
@@ -17,7 +18,7 @@ import Testing
 private final class TemporaryDirectories {
     var urls: [URL] = []
     deinit {
-        for url in urls { try? FileManager.default.removeItem(at: url) }
+        for url in urls { ScratchCleanup.remove(url) }
     }
 }
 
@@ -276,5 +277,127 @@ struct FileTreeModelTests {
         model.moveToTrash(local)
         #expect(tree.exists("a.txt"))
         #expect(failures.reported.isEmpty)
+    }
+
+    // MARK: - Listing on a worker
+
+    /// The tree as the Linux panel builds it: local listings read on a
+    /// worker, a rebuild waiting at most `wait` for them.
+    private func makeWorkerTree(
+        _ layout: [String], wait: TimeInterval = 0.05
+    ) throws -> (FixtureTree, FileTreeModel) {
+        let tree = try FixtureTree(layout)
+        temporary.urls.append(tree.url)
+        let model = FileTreeModel(reportFailure: { _, _ in }, localListingWait: wait)
+        model.sync(root: tree.url.path)
+        return (tree, model)
+    }
+
+    /// Turns the main actor until `condition` holds or `seconds` pass.
+    private func eventually(seconds: Double = 20, _ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return condition()
+    }
+
+    /// A small folder is drawn in the same turn as ever: the wait covers it.
+    @Test func aWorkerListingOfASmallFolderArrivesWithinTheWait() throws {
+        let (_, model) = try makeWorkerTree(["b.txt", "a.txt", "sub/inner.txt", ".git/HEAD"], wait: 2)
+        #expect(model.status == .ready)
+        #expect(model.items.map(\.name) == ["sub", "a.txt", "b.txt"])
+        model.toggle(try item(model, "sub"))
+        #expect(model.items.map(\.name) == ["sub", "inner.txt", "a.txt", "b.txt"])
+        #expect(!model.isLoading(try item(model, "sub")))
+    }
+
+    /// Opening a folder of tens of thousands of entries listed, stat'd and
+    /// sorted them all on the main thread — about a second at fifty thousand,
+    /// unbounded on a mount that stops answering — with the whole window
+    /// frozen behind it. Read on a worker, the click returns at once, the
+    /// folder says it is loading, and the main actor stays free to run until
+    /// the rows land.
+    @Test func aLargeFolderIsReadWithoutHoldingTheMainActor() async throws {
+        let count = 40_000
+        let (tree, model) = try makeWorkerTree(["small.txt", "big/"], wait: 0.01)
+        let big = tree.url.appendingPathComponent("big", isDirectory: true)
+        for index in 0..<count {
+            FileManager.default.createFile(atPath: big.appendingPathComponent("file-\(index).txt").path, contents: nil)
+        }
+        #expect(model.items.map(\.name) == ["big", "small.txt"])
+
+        let start = Date()
+        model.toggle(try item(model, "big"))
+        let blocked = Date().timeIntervalSince(start)
+        #expect(blocked < 0.25, "opening the folder held the main actor for \(blocked)s")
+        #expect(model.isLoading(try item(model, "big")))
+        #expect(model.items.count == 2)
+
+        // The main actor keeps turning while the listing is read.
+        var turns = 0
+        let arrived = await eventually {
+            turns += 1
+            return model.items.count == count + 2
+        }
+        #expect(arrived)
+        #expect(turns > 1)
+        #expect(!model.isLoading(try item(model, "big")))
+        #expect(model.items[1].name == "file-0.txt" && model.items[1].depth == 1)
+        // Finder's order, not byte order: file-2 before file-10.
+        let names = model.items.map(\.name)
+        #expect(try #require(names.firstIndex(of: "file-2.txt")) < #require(names.firstIndex(of: "file-10.txt")))
+    }
+
+    /// A root still being read says so, rather than look like an empty folder.
+    @Test func aRootStillBeingReadIsLoading() async throws {
+        let tree = try FixtureTree((0..<20_000).map { "file-\($0)" })
+        temporary.urls.append(tree.url)
+        let model = FileTreeModel(reportFailure: { _, _ in }, localListingWait: 0)
+        model.sync(root: tree.url.path)
+        #expect(model.status == .loading)
+        #expect(model.items.isEmpty)
+        #expect(await eventually { model.status == .ready && model.items.count == 20_000 })
+    }
+
+    /// A refresh shows what was there until the new listing lands, and a
+    /// change the tree made itself is read again at once.
+    @Test func aWorkerTreeFollowsTheDisk() async throws {
+        let (tree, model) = try makeWorkerTree(["a.txt"], wait: 2)
+        FileManager.default.createFile(atPath: tree.path("b.txt"), contents: nil)
+        model.sync(root: tree.url.path)
+        #expect(await eventually { model.items.map(\.name) == ["a.txt", "b.txt"] })
+        #expect(model.rename(try item(model, "b.txt"), to: "c.txt") == tree.path("c.txt"))
+        #expect(model.items.map(\.name) == ["a.txt", "c.txt"])
+    }
+
+    /// A folder slow to list is not re-read on every sync; its last listing
+    /// is shown for a while instead. That listing predates the sync, and
+    /// nothing read the folder again once the while was up, so the tree kept
+    /// a pre-sync snapshot until some later sync happened to come. Here the
+    /// small folder is made to count as slow, with a one-second window.
+    @Test func aThrottledListingIsReadAgainWhenItsWindowEnds() async throws {
+        let (tree, model) = try makeWorkerTree(["a.txt"], wait: 2)
+        model.repeatWindow = { _ in 1 }
+        FileManager.default.createFile(atPath: tree.path("b.txt"), contents: nil)
+        model.sync(root: tree.url.path)
+        // Within the window: the listing already held.
+        #expect(model.items.map(\.name) == ["a.txt"])
+        // After it, with no further sync.
+        #expect(await eventually(seconds: 30) { model.items.map(\.name) == ["a.txt", "b.txt"] })
+    }
+
+    /// Revealing a file opens every folder on the way, though none of them
+    /// is a row until the one above it has been read.
+    @Test func revealingAFileOpensTheFoldersOnTheWay() async throws {
+        let (tree, model) = try makeWorkerTree(["one/two/three/file.txt", "one/other.txt"], wait: 0)
+        #expect(await eventually { model.items.map(\.name) == ["one"] })
+        model.expandAncestors(of: tree.path("one/two/three/file.txt"))
+        #expect(await eventually { model.items.contains { $0.path == tree.path("one/two/three/file.txt") } })
+        #expect(model.items.map(\.name) == ["one", "two", "three", "file.txt", "other.txt"])
+        // A path outside the tree opens nothing.
+        model.expandAncestors(of: "/elsewhere/file.txt")
+        #expect(model.items.count == 5)
     }
 }

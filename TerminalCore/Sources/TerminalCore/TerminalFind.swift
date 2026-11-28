@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Combine)
 import Combine
+#else
+import OpenCombine
+#endif
 import Foundation
 
 /// One Find menu command, routed from the menu bar to whichever find

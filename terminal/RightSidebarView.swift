@@ -866,21 +866,6 @@ private struct GitPanel: View {
         case initializeRepository
     }
 
-    private struct FileFingerprint: Equatable {
-        let exists: Bool
-        let size: UInt64
-        let modificationDate: Date?
-        let fileNumber: UInt64?
-        let symbolicLinkDestination: String?
-    }
-
-    private struct PendingDiscard {
-        let entry: GitStatusModel.Entry
-        let fingerprints: [String: FileFingerprint]
-        let branch: String?
-        let headOID: String?
-    }
-
     @ObservedObject var model: GitStatusModel
     let session: TerminalSession?
     let openFile: (String) -> Void
@@ -893,9 +878,16 @@ private struct GitPanel: View {
     ) -> Void
 
     @State private var commitMessage = ""
-    @State private var pendingDiscard: PendingDiscard?
-    @State private var pendingDiscardAll: [PendingDiscard] = []
-    @State private var confirmDiscardAll = false
+    /// Each open discard question's state is the model's prepared discard
+    /// alone: the question is built from its entries and the discard runs
+    /// from it, so what is asked about is what runs, and the model refuses
+    /// it if anything it was prepared from changed.
+    @State private var pendingDiscard: GitStatusModel.PreparedDiscard?
+    @State private var pendingDiscardAll: GitStatusModel.PreparedDiscard?
+    /// Bumped wherever a question is cleared or superseded, so a discard
+    /// still being prepared off the main thread does not raise its question
+    /// after the panel moved to another directory or repository.
+    @State private var discardGeneration = 0
     @State private var mergeCollapsed = false
     @State private var stagedCollapsed = false
     @State private var changesCollapsed = false
@@ -931,24 +923,20 @@ private struct GitPanel: View {
             }
         }
         .confirmationDialog(
-            discardTitle(for: pendingDiscard?.entry),
+            discardTitle(for: pendingDiscard?.entries.first),
             isPresented: Binding(
                 get: { pendingDiscard != nil },
                 set: { if !$0 { pendingDiscard = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button(discardActionTitle(for: pendingDiscard?.entry),
+            Button(discardActionTitle(for: pendingDiscard?.entries.first),
                    role: .destructive) {
-                if let pendingDiscard {
-                    if discardSnapshotIsCurrent(pendingDiscard) {
-                        performOperation(
-                            .entry(path: pendingDiscard.entry.path, operation: .discard)
-                        ) {
-                            model.discard(pendingDiscard.entry)
-                        }
-                    } else {
-                        model.cancelStaleDiscard()
+                // The model checks the prepared discard against the panel
+                // and refuses it as stale when anything moved.
+                if let pendingDiscard, let entry = pendingDiscard.entries.first {
+                    performOperation(.entry(path: entry.path, operation: .discard)) {
+                        model.discard(pendingDiscard)
                     }
                 }
                 pendingDiscard = nil
@@ -956,35 +944,28 @@ private struct GitPanel: View {
             .disabled(model.isBusy)
         }
         .confirmationDialog(
-            "Discard the \(pendingDiscardAll.count) reviewed changes? Untracked and moved files go to the Trash.",
+            "Discard the \(pendingDiscardAll?.count ?? 0) reviewed changes? Untracked and moved files go to the Trash.",
             isPresented: Binding(
-                get: { confirmDiscardAll },
-                set: {
-                    confirmDiscardAll = $0
-                    if !$0 { pendingDiscardAll = [] }
-                }
+                get: { pendingDiscardAll != nil },
+                set: { if !$0 { pendingDiscardAll = nil } }
             ),
             titleVisibility: .visible
         ) {
             Button("Discard All Changes", role: .destructive) {
-                let snapshot = pendingDiscardAll
-                if !snapshot.isEmpty && snapshot.allSatisfy(discardSnapshotIsCurrent) {
+                if let pendingDiscardAll {
                     performOperation(.discardAll) {
-                        model.discardChanges(snapshot.map(\.entry))
+                        model.discard(pendingDiscardAll)
                     }
-                } else {
-                    model.cancelStaleDiscard()
                 }
-                pendingDiscardAll = []
-                confirmDiscardAll = false
+                pendingDiscardAll = nil
             }
             .disabled(model.isBusy)
         }
         .onChange(of: model.rootPath) {
             // A dialog must never carry a destructive file target across cwd.
             pendingDiscard = nil
-            pendingDiscardAll = []
-            confirmDiscardAll = false
+            pendingDiscardAll = nil
+            discardGeneration &+= 1
         }
         .onChange(of: model.repositoryIdentity) {
             resetRepositoryDrafts()
@@ -1897,7 +1878,7 @@ private struct GitPanel: View {
                     model.unstage(entry)
                 }
             },
-            discard: { pendingDiscard = makePendingDiscard(entry) },
+            discard: { requestDiscard(entry) },
             absolutePath: model.absolutePath(for: entry),
             copyRelativePath: { copyToPasteboard(entry.path) },
             insertInTerminal: session.map { session in
@@ -1924,26 +1905,32 @@ private struct GitPanel: View {
 
     private func discardTitle(for entry: GitStatusModel.Entry?) -> String {
         guard let entry else { return "" }
+        // Whoever wrote the files chose these names: a newline or a
+        // bidirectional override in one would make the question name another
+        // file. Shown through the shared display rule; the discard itself
+        // runs on the real paths.
+        let fileName = UntrustedText.singleLine(entry.fileName)
         if entry.isUntracked {
             return String(
-                localized: "Delete \(entry.fileName)? Its contents will move to the Trash.",
+                localized: "Delete \(fileName)? Its contents will move to the Trash.",
                 comment: "Discard confirmation. The placeholder is an untracked file name."
             )
         }
         if entry.isWorktreeRename, let original = entry.origPath {
+            let originalName = UntrustedText.singleLine((original as NSString).lastPathComponent)
             return String(
-                localized: "Undo this rename? \(entry.fileName) will move to the Trash and \((original as NSString).lastPathComponent) will be restored.",
+                localized: "Undo this rename? \(fileName) will move to the Trash and \(originalName) will be restored.",
                 comment: "Rename discard confirmation. The placeholders are the new and old file names."
             )
         }
         if entry.isWorktreeCopy {
             return String(
-                localized: "Discard this copy? \(entry.fileName) will move to the Trash.",
+                localized: "Discard this copy? \(fileName) will move to the Trash.",
                 comment: "Copy discard confirmation. The placeholder is a file name."
             )
         }
         return String(
-            localized: "Discard changes in \(entry.fileName)?",
+            localized: "Discard changes in \(fileName)?",
             comment: "Discard confirmation. The placeholder is a file name."
         )
     }
@@ -1957,58 +1944,38 @@ private struct GitPanel: View {
         return String(localized: "Discard Changes")
     }
 
-    private func makePendingDiscard(_ entry: GitStatusModel.Entry) -> PendingDiscard {
-        var paths = [entry.path]
-        if entry.isWorktreeRename, let original = entry.origPath {
-            paths.append(original)
+    /// One row's question, prepared off the main thread as Discard All's is:
+    /// besides a `stat` or two, preparing reads the row's index entry — a Git
+    /// process — and up to a mebibyte of the file, which on a slow or stalled
+    /// mount would hold the window. The question follows unless the panel was
+    /// reset or a newer question asked in the meantime; none when the row is
+    /// no longer a change the panel can discard. Supersedes a Discard All
+    /// still being prepared.
+    private func requestDiscard(_ entry: GitStatusModel.Entry) {
+        guard let request = model.discardRequest(entry) else { return }
+        discardGeneration &+= 1
+        let generation = discardGeneration
+        Task {
+            let prepared = await Task.detached(priority: .userInitiated) { request.prepare() }.value
+            guard generation == discardGeneration else { return }
+            pendingDiscard = prepared
         }
-        return PendingDiscard(
-            entry: entry,
-            fingerprints: Dictionary(uniqueKeysWithValues: paths.map { path in
-                (path, fileFingerprint(at: absolutePath(path, for: entry)))
-            }),
-            branch: model.branch,
-            headOID: model.headOID
-        )
     }
 
-    private func discardSnapshotIsCurrent(_ pending: PendingDiscard) -> Bool {
-        model.isCurrent(pending.entry)
-            && model.branch == pending.branch
-            && model.headOID == pending.headOID
-            && model.changedEntries.contains(pending.entry)
-            && pending.fingerprints.allSatisfy { path, fingerprint in
-                fileFingerprint(at: absolutePath(path, for: pending.entry)) == fingerprint
-            }
-    }
-
-    private func absolutePath(_ path: String, for entry: GitStatusModel.Entry) -> String {
-        let root = entry.repositoryRoot.isEmpty ? model.repoRoot : entry.repositoryRoot
-        return (root as NSString).appendingPathComponent(path)
-    }
-
-    private func fileFingerprint(at path: String) -> FileFingerprint {
-        let fm = FileManager.default
-        let linkDestination = try? fm.destinationOfSymbolicLink(atPath: path)
-        guard linkDestination != nil || fm.fileExists(atPath: path) else {
-            return FileFingerprint(
-                exists: false, size: 0, modificationDate: nil,
-                fileNumber: nil, symbolicLinkDestination: nil
-            )
-        }
-        let attributes = try? fm.attributesOfItem(atPath: path)
-        return FileFingerprint(
-            exists: true,
-            size: (attributes?[.size] as? NSNumber)?.uint64Value ?? 0,
-            modificationDate: attributes?[.modificationDate] as? Date,
-            fileNumber: (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value,
-            symbolicLinkDestination: linkDestination
-        )
-    }
-
+    /// Discard All over the rows listed now. Its fingerprints are taken off
+    /// the main thread — a `stat` or two per changed file, which for tens of
+    /// thousands of generated files, or on a network mount, would hold the
+    /// window — and the question follows, unless the panel was reset or a
+    /// newer question asked in the meantime.
     private func requestDiscardAll() {
-        pendingDiscardAll = model.changedEntries.map(makePendingDiscard)
-        confirmDiscardAll = !pendingDiscardAll.isEmpty
+        guard let request = model.discardAllRequest(model.changedEntries) else { return }
+        discardGeneration &+= 1
+        let generation = discardGeneration
+        Task {
+            let prepared = await Task.detached(priority: .userInitiated) { request.prepare() }.value
+            guard generation == discardGeneration else { return }
+            pendingDiscardAll = prepared
+        }
     }
 
     // MARK: Bits
@@ -2152,8 +2119,8 @@ private struct GitPanel: View {
         showFilter = false
         operationExpanded = false
         pendingDiscard = nil
-        pendingDiscardAll = []
-        confirmDiscardAll = false
+        pendingDiscardAll = nil
+        discardGeneration &+= 1
         mergeCollapsed = false
         stagedCollapsed = false
         changesCollapsed = false

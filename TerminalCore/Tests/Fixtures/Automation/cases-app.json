@@ -1,0 +1,157 @@
+{
+  "about": "What the `terminal` command asks of the app itself: opening projects, the themes, and the debug state. On macOS the first two travel as signed distributed notifications (TerminalCLIProtocol), not over the socket, and answer nothing.",
+  "cases": [
+    {
+      "name": "app.openProject opens a project running a command",
+      "caller": "launcher", "method": "app.openProject",
+      "params": {"arguments": [], "directory": "$dir.existing", "path": "/usr/bin:/bin"},
+      "result": {"projects": ["<opened-project>"]},
+      "macOS": {"replay": false, "why": "macOS takes openProject as a signed notification and answers nothing."}
+    },
+    {
+      "name": "app.openProject opens one pinned project per directory",
+      "caller": "launcher", "method": "app.openProject",
+      "params": {"directories": ["$dir.existing"]},
+      "result": {"projects": ["<opened-project>"]},
+      "macOS": {"replay": false, "why": "The directories form is Linux's alone."}
+    },
+    {
+      "name": "app.openProject needs an absolute directory",
+      "caller": "launcher", "method": "app.openProject",
+      "params": {"arguments": ["htop"], "directory": "relative"},
+      "error": "invalid_params",
+      "macOS": {"replay": false, "why": "macOS takes openProject as a signed notification and answers nothing."}
+    },
+    {
+      "name": "app.openProject needs a directory that exists",
+      "caller": "launcher", "method": "app.openProject",
+      "params": {"arguments": ["htop"], "directory": "$dir.missing"},
+      "error": "invalid_directory",
+      "macOS": {"replay": false, "why": "macOS does not check the directory."}
+    },
+    {
+      "name": "app.openProject needs absolute directories",
+      "caller": "launcher", "method": "app.openProject",
+      "params": {"directories": ["usr"]},
+      "error": "invalid_params",
+      "macOS": {"replay": false, "why": "The directories form is Linux's alone."}
+    },
+    {
+      "name": "app.openProject needs directories that exist",
+      "caller": "launcher", "method": "app.openProject",
+      "params": {"directories": ["$dir.missing"]},
+      "error": "invalid_directory",
+      "macOS": {"replay": false, "why": "The directories form is Linux's alone."}
+    },
+    {
+      "name": "a pane's capability does not open projects",
+      "caller": "terminal", "method": "app.openProject",
+      "params": {"arguments": [], "directory": "$dir.existing"},
+      "error": "method_not_found"
+    },
+    {
+      "name": "theme.list lists the themes",
+      "caller": "launcher", "method": "theme.list",
+      "result": "<theme-catalog>",
+      "macOS": {"replay": false, "why": "macOS writes the catalog to the themes.json file TERMINAL_CLI_STATE names."}
+    },
+    {
+      "name": "theme.list needs the app's catalog",
+      "caller": "launcher", "given": ["no-theme-catalog"], "method": "theme.list",
+      "error": "not_available",
+      "macOS": {"replay": false, "why": "macOS writes the catalog to a file."}
+    },
+    {
+      "name": "a pane's capability does not list themes",
+      "caller": "terminal", "method": "theme.list",
+      "error": "method_not_found"
+    },
+    {
+      "name": "theme.preview shows a theme without saving it",
+      "caller": "launcher", "method": "theme.preview",
+      "params": {"id": "p1", "appearance": "dark", "theme": "Nord"},
+      "result": "<theme-choice>",
+      "macOS": {"replay": false, "why": "macOS takes the preview as a signed notification and answers nothing."}
+    },
+    {
+      "name": "theme.preview needs the app's themes",
+      "caller": "launcher", "given": ["no-theme-control"], "method": "theme.preview",
+      "params": {"id": "p1", "appearance": "dark", "theme": "Nord"},
+      "error": "not_available",
+      "macOS": {"replay": false, "why": "macOS takes the preview as a signed notification."}
+    },
+    {
+      "name": "theme.preview needs an appearance",
+      "caller": "launcher", "method": "theme.preview",
+      "params": {"id": "p1", "appearance": "dim", "theme": "Nord"},
+      "error": "invalid_params",
+      "macOS": {"replay": false, "why": "macOS ignores a bad notification without answering."}
+    },
+    {
+      "name": "theme.preview needs a running process to own it",
+      "caller": "launcher", "given": ["peer-gone"], "method": "theme.preview",
+      "params": {"id": "p1", "appearance": "dark", "theme": "Nord"},
+      "error": "process_not_found",
+      "macOS": {"replay": false, "why": "macOS takes the owner from the notification's pid and ignores the notification when that process is gone."}
+    },
+    {
+      "name": "theme.preview needs a theme the appearance offers",
+      "caller": "launcher", "method": "theme.preview",
+      "params": {"id": "p1", "appearance": "dark", "theme": "No Such Theme"},
+      "error": "unknown_theme",
+      "macOS": {"replay": false, "why": "macOS ignores the notification without answering."}
+    },
+    {
+      "name": "theme.save saves a theme",
+      "caller": "launcher", "method": "theme.save",
+      "params": {"id": "p1", "appearance": "dark", "theme": "Nord"},
+      "result": "<theme-choice>",
+      "macOS": {"replay": false, "why": "macOS takes the save as a signed notification and answers nothing."}
+    },
+    {
+      "name": "theme.save needs an id",
+      "caller": "launcher", "method": "theme.save",
+      "params": {"appearance": "dark", "theme": "Nord"},
+      "error": "invalid_params",
+      "macOS": {"replay": false, "why": "macOS ignores a bad notification without answering."}
+    },
+    {
+      "name": "theme.save does not save over another invocation's preview",
+      "caller": "launcher", "given": ["theme-preview-by-other"], "method": "theme.save",
+      "params": {"id": "p1", "appearance": "dark", "theme": "Nord"},
+      "error": "preview_replaced",
+      "macOS": {"replay": false, "why": "macOS ignores the save without answering."}
+    },
+    {
+      "name": "theme.save needs a theme the appearance offers",
+      "caller": "launcher", "method": "theme.save",
+      "params": {"id": "p1", "appearance": "light", "theme": "No Such Theme"},
+      "error": "unknown_theme",
+      "macOS": {"replay": false, "why": "macOS ignores the notification without answering."}
+    },
+    {
+      "name": "theme.cancel says whether it ended the invocation's preview",
+      "caller": "launcher", "given": ["theme-preview-by-other"], "method": "theme.cancel",
+      "params": {"id": "p1"},
+      "result": {"restored": false},
+      "macOS": {"replay": false, "why": "macOS takes the cancel as a signed notification and answers nothing."}
+    },
+    {
+      "name": "theme.cancel needs an id",
+      "caller": "launcher", "method": "theme.cancel",
+      "error": "invalid_params",
+      "macOS": {"replay": false, "why": "macOS ignores a bad notification without answering."}
+    },
+    {
+      "name": "debug.state describes the front window",
+      "caller": "driver", "method": "debug.state",
+      "result": "<debug-state>",
+      "macOS": {"replay": false, "why": "macOS's counterpart is automation.queryState on the debug-only TerminalCLIAutomation bridge."}
+    },
+    {
+      "name": "debug.state is the driver's alone",
+      "caller": "terminal", "method": "debug.state",
+      "error": "method_not_found"
+    }
+  ]
+}

@@ -5,6 +5,7 @@
 
 import AppKit
 import SwiftUI
+import TerminalCore
 
 /// Native, allocation-light agent status chrome reused by panes, tabs, and
 /// project rows.

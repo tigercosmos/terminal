@@ -194,6 +194,30 @@ struct PackageLocalizationTests {
         #expect(try catalog(at: appCatalogURL).count > 1)
     }
 
+    /// The messages a refused or partial revert and discard end with read in
+    /// every shipped language — and so does the sentence that two of them
+    /// fill, since a translated phrase inside an English sentence reads
+    /// worse than either alone. They were added untranslated once, and the
+    /// test above lets an entry with no translation at all pass.
+    @Test func revertAndDiscardOutcomesAreTranslated() throws {
+        let package = try catalog(at: packageCatalogURL)
+        let keys = [
+            "%@ changed while the confirmation was open, so nothing was reverted. Review it and try again.",
+            "%@ was removed from the index, but its file changed while the revert ran, so it was left where it is. Review it.",
+            "%@ was restored and %@ was removed from the index, but its file changed while the revert ran, so it was left where it is. Review it.",
+            "These files changed after you confirmed, so they were left as they are:",
+            "Unable to revert %@", "the comparison", "the untracked files",
+            "%@ was restored, but %@ could not be removed from the index, so it was left as it is: %@",
+            "The comparison target changed while the confirmation was open, so nothing was reverted.",
+        ]
+        for key in keys {
+            let present = package[key].map(localizations) ?? []
+            for language in languages {
+                #expect(present.contains(language), "\(language) is missing from \"\(key)\"")
+            }
+        }
+    }
+
     /// The languages a key has a real translation in. A `stringUnit` with no
     /// value, or an entry that only records a comment, is not one.
     private func localizations(_ entry: [String: Any]) -> Set<String> {

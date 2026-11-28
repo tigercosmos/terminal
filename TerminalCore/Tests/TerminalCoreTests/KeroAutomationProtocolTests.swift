@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 import Testing
 
@@ -82,7 +86,12 @@ struct KeroAutomationProtocolTests {
         }
         defer { withExtendedLifetime(server) {} }
 
+        #if canImport(Darwin)
         let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+        #else
+        // Glibc imports the socket type as an enum.
+        let descriptor = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        #endif
         #expect(descriptor >= 0)
         defer { close(descriptor) }
         var address = sockaddr_un()
@@ -91,7 +100,10 @@ struct KeroAutomationProtocolTests {
         withUnsafeMutableBytes(of: &address.sun_path) { raw in
             for (index, byte) in bytes.enumerated() { raw[index] = UInt8(bitPattern: byte) }
         }
+        // Linux's `sockaddr_un` has no length byte.
+        #if canImport(Darwin)
         address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        #endif
         let connected = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))

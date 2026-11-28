@@ -191,7 +191,14 @@ public nonisolated struct RemoteAgentPresentation: Sendable {
 
 /// One failed channel can be a panel closing its shared master. Preserve the
 /// last answer once, then back off. Authentication and missing-Python failures
-/// suspend discovery until a new SSH process or an explicit setting reset.
+/// suspend discovery until a new SSH process or an explicit setting reset —
+/// except an authentication failure before the first answer, which is also
+/// what a `BatchMode` probe gets while the user is still typing a password
+/// into the pane whose master it would ride (`ssh -M -S …`). Those back off
+/// instead, and suspend after `authenticationRetries` more: time to finish
+/// a login, and no more than three failed logins in a host's auth log — a
+/// host that will never let a `BatchMode` probe in counts every one, and
+/// `fail2ban`'s default bans at five.
 public nonisolated struct RemoteAgentPolling: Sendable {
     public private(set) var nextProbe = Date.distantPast
     public private(set) var failures = 0
@@ -211,9 +218,17 @@ public nonisolated struct RemoteAgentPolling: Sendable {
         nextProbe = now.addingTimeInterval(3)
     }
 
+    /// Probes tried again after an authentication failure before the first
+    /// answer: with the backoff below, the first failure and two more over
+    /// about eighteen seconds. Whether the pane's own ssh is still logging
+    /// in is not known here; were it, the retries could last exactly that
+    /// long and no longer.
+    public static let authenticationRetries = 2
+
     public mutating func failed(_ reason: RemoteAgent.ProbeFailure, at now: Date) {
         failures += 1
-        if reason == .unsupported || (reason == .authentication && (!hasSucceeded || failures >= 2)) {
+        let authenticationGivesUp = hasSucceeded ? failures >= 2 : failures > Self.authenticationRetries
+        if reason == .unsupported || (reason == .authentication && authenticationGivesUp) {
             isSuspended = true
         }
         nextProbe = now.addingTimeInterval(min(60, 3 * pow(2, Double(min(failures, 5)))))

@@ -1,0 +1,48 @@
+{
+  "windows": [
+    {
+      "projects": [
+        {"customName": "empty", "tabs": []},
+        {
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/p1"}}, "weight": 1}}}, "focusedPaneIndex": 0}
+          ],
+          "selectedTabIndex": 0
+        },
+        {
+          "customName": "selected",
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/p2a"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {
+              "layout": {"split": {
+                "axis": "horizontal", "fraction": 0.5,
+                "first": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/p2b"}}, "weight": 1}}},
+                "second": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/p2c"}}, "weight": 1}}}
+              }},
+              "focusedPaneIndex": 1,
+              "customName": "split"
+            }
+          ],
+          "selectedTabIndex": 1
+        }
+      ],
+      "selectedProjectIndex": 2,
+      "isLeftSidebarVisible": true,
+      "isRightPanelVisible": false
+    },
+    {
+      "projects": [
+        {
+          "tabs": [
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/q0"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {"layout": {"pane": {"_0": {"content": {"browser": {"url": "https://example.test/q1"}}, "weight": 1}}}, "focusedPaneIndex": 0},
+            {"layout": {"pane": {"_0": {"content": {"session": {"workingDirectory": "/srv/fixture/q2"}}, "weight": 1}}}, "focusedPaneIndex": 0}
+          ],
+          "selectedTabIndex": 2
+        }
+      ],
+      "selectedProjectIndex": 0,
+      "rightPanelTab": "git"
+    }
+  ]
+}

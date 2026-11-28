@@ -889,18 +889,22 @@ final class Project: nonisolated ObservableObject, nonisolated Identifiable {
 
     /// Rebuilds a saved tab's pane layout — recreating its sessions (wired for
     /// exit + observation), files and diffs — then registers and appends it.
-    /// Skips panes whose content can't be rebuilt; a tab with none is dropped.
+    /// Returns the tree-order positions, among the saved tab's panes, of those
+    /// rebuilt, or nil when none was and the tab is dropped. Every pane kind
+    /// is made here, so each saved pane is rebuilt in its own place. Which
+    /// pane is focused is the caller's: `TerminalManager.restore(from:)` maps
+    /// the saved focus onto these with `SessionSnapshot.restoredSelection`.
     func restoreTab(
         from snap: SessionSnapshot.ProjectSnapshot.TabSnapshot,
         histories: [String: String] = [:]
-    ) {
+    ) -> [Int]? {
         let layout = restoreLayout(from: snap.layout, histories: histories)
         let panes = layout.allPanes
-        guard !panes.isEmpty else { return }
-        let focusedIndex = min(max(0, snap.focusedPaneIndex), panes.count - 1)
-        let tab = PaneTab(layout: layout, focusedPaneID: panes[focusedIndex].id)
+        guard !panes.isEmpty else { return nil }
+        let tab = PaneTab(layout: layout, focusedPaneID: panes[0].id)
         tab.customName = snap.customName
         append(tab)
+        return Array(panes.indices)
     }
 
     private func restoreLayout(

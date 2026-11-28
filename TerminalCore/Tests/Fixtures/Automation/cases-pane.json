@@ -1,0 +1,139 @@
+{
+  "about": "`terminal +pane`: finding, splitting, typing into and reading panes inside the caller's project.",
+  "cases": [
+    {
+      "name": "pane.current is the caller's pane",
+      "caller": "terminal", "method": "pane.current",
+      "result": "<terminal-pane>"
+    },
+    {
+      "name": "the driver's pane.current needs a focused pane",
+      "caller": "driver", "given": ["nothing-focused"], "method": "pane.current",
+      "error": "pane_not_found",
+      "macOS": {"replay": false, "why": "macOS has no driver on its socket."}
+    },
+    {
+      "name": "pane.list lists the caller's project",
+      "caller": "terminal", "given": ["file-pane"], "method": "pane.list",
+      "result": ["<terminal-pane|other-pane>"]
+    },
+    {
+      "name": "the driver's pane.list lists every window",
+      "caller": "driver", "given": ["other-project"], "method": "pane.list",
+      "result": ["<terminal-pane>"],
+      "macOS": {"replay": false, "why": "macOS has no driver on its socket."}
+    },
+    {
+      "name": "pane.get finds another pane of the project",
+      "caller": "terminal", "given": ["second-terminal"], "method": "pane.get",
+      "params": {"pane_id": "$pane.other"},
+      "result": "<terminal-pane>"
+    },
+    {
+      "name": "pane.get finds no pane with an unknown ID",
+      "caller": "terminal", "method": "pane.get", "params": {"pane_id": "$pane.missing"},
+      "error": "pane_not_found"
+    },
+    {
+      "name": "pane.get finds no pane with an ID that is not a UUID",
+      "caller": "terminal", "method": "pane.get", "params": {"pane_id": "pane-1"},
+      "error": "pane_not_found"
+    },
+    {
+      "name": "pane.get does not reach another project",
+      "caller": "terminal", "given": ["other-project"], "method": "pane.get",
+      "params": {"pane_id": "$pane.foreign"},
+      "error": "pane_not_found"
+    },
+    {
+      "name": "pane.split opens a terminal beside the target",
+      "caller": "terminal", "method": "pane.split",
+      "params": {"edge": "right", "cwd": "$dir.existing"},
+      "result": "<terminal-pane>"
+    },
+    {
+      "name": "pane.split cannot split an unknown pane",
+      "caller": "terminal", "method": "pane.split",
+      "params": {"pane_id": "$pane.missing", "edge": "right"},
+      "error": "pane_not_found"
+    },
+    {
+      "name": "pane.split cannot split a diff",
+      "caller": "terminal", "given": ["diff-pane"], "method": "pane.split",
+      "params": {"pane_id": "$pane.diff", "edge": "right"},
+      "error": "pane_not_splittable"
+    },
+    {
+      "name": "pane.split needs an edge it knows",
+      "caller": "terminal", "method": "pane.split", "params": {"edge": "diagonal"},
+      "error": "invalid_params"
+    },
+    {
+      "name": "pane.split needs a directory that exists",
+      "caller": "terminal", "method": "pane.split",
+      "params": {"edge": "right", "cwd": "$dir.missing"},
+      "error": "invalid_directory"
+    },
+    {
+      "name": "pane.run types a command into the shell",
+      "caller": "terminal", "method": "pane.run", "params": {"argv": ["true"]},
+      "result": "<terminal-pane>"
+    },
+    {
+      "name": "pane.run needs a terminal",
+      "caller": "terminal", "given": ["file-pane"], "method": "pane.run",
+      "params": {"pane_id": "$pane.file", "argv": ["true"]},
+      "error": "terminal_required"
+    },
+    {
+      "name": "pane.run needs the shell in the foreground",
+      "caller": "terminal", "given": ["shell-busy"], "method": "pane.run",
+      "params": {"argv": ["true"]},
+      "error": "shell_busy"
+    },
+    {
+      "name": "pane.run needs a command",
+      "caller": "terminal", "method": "pane.run", "params": {"argv": []},
+      "error": "invalid_params"
+    },
+    {
+      "name": "pane.send types text",
+      "caller": "terminal", "method": "pane.send", "params": {"text": "echo hi", "enter": true},
+      "result": "<terminal-pane>"
+    },
+    {
+      "name": "pane.send needs a terminal",
+      "caller": "terminal", "given": ["file-pane"], "method": "pane.send",
+      "params": {"pane_id": "$pane.file", "text": "x"},
+      "error": "terminal_required"
+    },
+    {
+      "name": "pane.send needs text",
+      "caller": "terminal", "method": "pane.send",
+      "error": "invalid_params"
+    },
+    {
+      "name": "pane.read reads the screen and scrollback",
+      "caller": "terminal", "method": "pane.read",
+      "result": {"pane": "<terminal-pane>", "text": "<string>", "truncated": "<bool>", "lines": 80, "columns": 400}
+    },
+    {
+      "name": "pane.read needs a terminal",
+      "caller": "terminal", "given": ["file-pane"], "method": "pane.read",
+      "params": {"pane_id": "$pane.file"},
+      "error": "terminal_required"
+    },
+    {
+      "name": "pane.read is turned away while reads would wait too long",
+      "caller": "terminal", "given": ["reads-busy"], "method": "pane.read",
+      "error": "busy",
+      "macOS": {"replay": false, "why": "macOS does not pace reads and never answers busy."}
+    },
+    {
+      "name": "pane.read of a working full-screen agent waits for it to settle",
+      "caller": "terminal", "given": ["agent-working"], "method": "pane.read",
+      "params": {"require_idle_agent": true},
+      "error": "agent_not_idle"
+    }
+  ]
+}

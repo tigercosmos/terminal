@@ -148,15 +148,43 @@ struct RemoteAgentTests {
         #expect(!polling.isDue(at: .distantFuture))
     }
 
-    @Test func authenticationAndMissingPythonStopFurtherLogins() {
-        for status: Int32 in [255, 127] {
-            var polling = RemoteAgentPolling()
-            polling.failed(RemoteAgent.ProbeFailure(status: status), at: Date())
-            #expect(polling.isUnavailable)
-            #expect(!polling.isDue(at: Date.distantFuture))
-            polling = RemoteAgentPolling()
-            #expect(polling.isDue(at: Date()))
+    @Test func missingPythonStopsFurtherLogins() {
+        var polling = RemoteAgentPolling()
+        polling.failed(RemoteAgent.ProbeFailure(status: 127), at: Date())
+        #expect(polling.isUnavailable)
+        #expect(!polling.isDue(at: Date.distantFuture))
+        polling = RemoteAgentPolling()
+        #expect(polling.isDue(at: Date()))
+    }
+
+    /// A `BatchMode` probe riding `ssh -M -S …` fails authentication until
+    /// the user has typed the password in the pane: it backs off and tries
+    /// again, picks up once it gets in, and gives up only after a while.
+    @Test func authenticationBeforeTheFirstAnswerBacksOffAndResumes() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var polling = RemoteAgentPolling()
+        polling.failed(RemoteAgent.ProbeFailure(status: 255), at: start)
+        #expect(!polling.isDue(at: start.addingTimeInterval(5)))
+        #expect(polling.isDue(at: start.addingTimeInterval(6)), "not suspended by the first refusal")
+        polling.failed(.authentication, at: start.addingTimeInterval(6))
+        #expect(polling.isDue(at: start.addingTimeInterval(18)))
+        polling.succeeded(at: start.addingTimeInterval(18))
+        #expect(!polling.isUnavailable)
+        #expect(polling.isDue(at: start.addingTimeInterval(21)), "and polling goes on once a probe gets in")
+
+        // A host that never lets a probe in sees the first one and two
+        // retries in its auth log — not six, which `fail2ban` would ban.
+        var never = RemoteAgentPolling()
+        var now = start
+        var logins = 0
+        while never.isDue(at: now), logins < 10 {
+            never.failed(.authentication, at: now)
+            logins += 1
+            now = now.addingTimeInterval(60)
         }
+        #expect(logins == 1 + RemoteAgentPolling.authenticationRetries)
+        #expect(logins <= 3)
+        #expect(!never.isDue(at: .distantFuture), "a host that never lets a probe in is left alone")
     }
 
     @Test func notificationRateLimitSurvivesHostControlledEventChanges() {
@@ -178,14 +206,14 @@ struct RemoteAgentTests {
         let source = try RemoteAgent.helperSource()
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: home) }
+        defer { ScratchCleanup.remove(home) }
         let process = Process()
         process.environment = ProcessInfo.processInfo.environment.merging(["HOME": home.path]) { _, value in value }
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["python3", "-c", source, "probe", "30", "1:1"]
         let pipe = Pipe()
         process.standardOutput = pipe
-        try process.run()
+        try process.runWithDefaultSignals()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)

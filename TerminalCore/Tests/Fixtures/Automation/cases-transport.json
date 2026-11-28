@@ -1,0 +1,15 @@
+{
+  "about": "Lines the socket answers before any router sees them. `raw` is the bytes sent: `line` verbatim, or `repeat` of one ASCII character `count` times; a newline follows either.",
+  "cases": [
+    {
+      "name": "a line that is not a request is refused",
+      "raw": {"line": "not json"},
+      "error": "invalid_request"
+    },
+    {
+      "name": "a request line over 1 MiB is refused",
+      "raw": {"repeat": "a", "count": 1048577},
+      "error": "request_too_large"
+    }
+  ]
+}

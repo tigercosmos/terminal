@@ -104,7 +104,7 @@ public nonisolated enum KeroCodexPlugin {
     public static func isCurrent(codexHome: URL, hooks: Data) -> Bool {
         let config = codexHome.appendingPathComponent("config.toml")
         guard let text = try? String(contentsOf: config, encoding: .utf8),
-              text.contains("[plugins.\"\(pluginID)\"]")
+              hasTable(["plugins", pluginID], in: text)
         else { return false }
         let cached = codexHome.appendingPathComponent(
             "plugins/cache/\(marketplaceName)/\(pluginName)/\(version)/hooks/hooks.json"
@@ -116,8 +116,71 @@ public nonisolated enum KeroCodexPlugin {
     public static func isInstalled(codexHome: URL) -> Bool {
         let config = codexHome.appendingPathComponent("config.toml")
         guard let text = try? String(contentsOf: config, encoding: .utf8) else { return false }
-        return text.contains("[plugins.\"\(pluginID)\"]")
-            || text.contains("[marketplaces.\(marketplaceName)]")
+        return hasTable(["plugins", pluginID], in: text)
+            || hasTable(["marketplaces", marketplaceName], in: text)
+    }
+
+    /// Whether `text` has a table header naming exactly `keys`, in any of
+    /// the spellings TOML allows for one: each key bare, "basic" or
+    /// 'literal', with whitespace around the dots and brackets, and a
+    /// comment after. Codex writes `[plugins."id"]`, but a formatter or the
+    /// user may rewrite it, and a header missed here makes turning the
+    /// setting off skip `codex plugin remove`. Only headers are read, not
+    /// TOML: an escape in a basic key other than `\"` and `\\` reads as no
+    /// match.
+    static func hasTable(_ keys: [String], in text: String) -> Bool {
+        text.split(whereSeparator: \.isNewline).contains { tableHeaderKeys(String($0)) == keys }
+    }
+
+    /// The keys of a `[table]` header line, or nil for any other line (an
+    /// `[[array]]` header among them).
+    static func tableHeaderKeys(_ line: String) -> [String]? {
+        var characters = Substring(line)
+        func skipWhitespace() {
+            while let first = characters.first, first == " " || first == "\t" { characters.removeFirst() }
+        }
+        skipWhitespace()
+        guard characters.first == "[" else { return nil }
+        characters.removeFirst()
+        guard characters.first != "[" else { return nil }
+        var keys: [String] = []
+        while true {
+            skipWhitespace()
+            guard let first = characters.first else { return nil }
+            var key = ""
+            if first == "\"" || first == "'" {
+                characters.removeFirst()
+                var closed = false
+                while let character = characters.first {
+                    characters.removeFirst()
+                    if character == first { closed = true; break }
+                    if first == "\"", character == "\\" {
+                        guard let escaped = characters.first, escaped == "\"" || escaped == "\\" else { return nil }
+                        characters.removeFirst()
+                        key.append(escaped)
+                    } else {
+                        key.append(character)
+                    }
+                }
+                guard closed else { return nil }
+            } else {
+                while let character = characters.first,
+                      character.isASCII, character.isLetter || character.isNumber || character == "-" || character == "_" {
+                    key.append(character)
+                    characters.removeFirst()
+                }
+                guard !key.isEmpty else { return nil }
+            }
+            keys.append(key)
+            skipWhitespace()
+            guard let separator = characters.first else { return nil }
+            characters.removeFirst()
+            if separator == "]" { break }
+            guard separator == "." else { return nil }
+        }
+        skipWhitespace()
+        guard characters.isEmpty || characters.first == "#" else { return nil }
+        return keys
     }
 
     /// `codex` arguments, in order. Each is safe to repeat.

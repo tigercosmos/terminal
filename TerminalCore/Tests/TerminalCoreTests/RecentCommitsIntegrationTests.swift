@@ -33,7 +33,7 @@ struct RecentCommitsIntegrationTests {
         let out = Pipe()
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
-        try process.run()
+        try process.runWithDefaultSignals()
         let data = out.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return String(decoding: data, as: UTF8.self)
@@ -50,9 +50,31 @@ struct RecentCommitsIntegrationTests {
         return GitStatusModel.parseRecentCommits(log.stdout)
     }
 
+    /// The comparison target picker reads its recent commits with a format
+    /// of its own, through the same parser. It once asked for five fields
+    /// where the parser wants seven, and so never had a commit to offer.
+    @Test func theComparePickersFormatParsesToo() throws {
+        // Left behind in the temporary directory rather than removed as a tree.
+        let root = try makeRepository()
+        try git(["init", "-q"], in: root)
+        try "one\n".write(to: root.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try git(["add", "-A"], in: root)
+        try git(["commit", "-qm", "First"], in: root)
+        try "two\n".write(to: root.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try git(["commit", "-qam", "Second"], in: root)
+
+        let log = GitCommand.run(
+            ["log", "-n", "20", "--pretty=format:\(GitCompareModel.recentCommitFormat)"],
+            in: GitDirectory(root.path)
+        )
+        #expect(log.status == 0)
+        let commits = GitStatusModel.parseRecentCommits(log.stdout)
+        #expect(commits.map(\.subject) == ["Second", "First"])
+    }
+
     @Test func realGitOutputParsesIntoCommitsAndFiles() throws {
         let root = try makeRepository()
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer { ScratchCleanup.remove(root) }
         try git(["init", "-q"], in: root)
 
         try "one\n".write(to: root.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
@@ -97,7 +119,7 @@ struct RecentCommitsIntegrationTests {
     /// The history asks for one more than the page so "is there more?" is free.
     @Test func theLimitBoundsWhatComesBack() throws {
         let root = try makeRepository()
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer { ScratchCleanup.remove(root) }
         try git(["init", "-q"], in: root)
 
         for index in 1...5 {

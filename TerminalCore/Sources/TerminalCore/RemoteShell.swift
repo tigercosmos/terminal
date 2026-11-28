@@ -3,7 +3,11 @@
 //  TerminalCore
 //
 
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 
 /// An ssh connection a terminal session is sitting inside, described well
@@ -24,6 +28,24 @@ public nonisolated struct RemoteShellDestination: Equatable, Hashable, Sendable 
     /// master — are dropped: they do nothing for a one-shot command, and `-N`
     /// would refuse to run one at all.
     public let reachOptions: [String]
+
+    /// The directory the user's own ssh was started in, so Terminal's runs
+    /// from there too: `ssh -F ./ssh_config host`, typed in a project, names
+    /// a file relative to it, and so can an `-i` or a `ProxyCommand`. Nil
+    /// when unknown — always on macOS, which does not read it — and
+    /// Terminal's connection then runs wherever the app does.
+    ///
+    /// Part of the destination's identity: the same options run from
+    /// another directory can reach another host.
+    public var workingDirectory: String? = nil
+
+    /// The `SSH_AUTH_SOCK` the user's own ssh was started with — an agent
+    /// started inside the shell is not the app's — or the empty string for
+    /// no agent: that ssh had none, or it could not be read. Nil only where
+    /// it is never read — macOS — and Terminal's connection there uses the
+    /// app's own, as it always has. Nothing else of that process's
+    /// environment is taken, and none of it is logged.
+    public var agentSocket: String? = nil
 
     /// The hostname alone, for the panel header. Best-effort: an `ssh_config`
     /// alias is shown as the user typed it, since only ssh knows what it
@@ -66,6 +88,32 @@ public nonisolated struct RemoteShellDestination: Equatable, Hashable, Sendable 
         return !reported.isEmpty
             && reported.compare(firstLabel(host), options: .caseInsensitive) == .orderedSame
     }
+
+    /// What of ``workingDirectory`` and ``agentSocket`` is known, for naming
+    /// a control socket: empty when neither is, so a destination that never
+    /// had them — every one on macOS — names the socket it always did.
+    public var launchIdentity: [String] {
+        guard workingDirectory != nil || agentSocket != nil else { return [] }
+        return ["cwd=\(workingDirectory ?? "")", "agent=\(agentSocket ?? "-")"]
+    }
+
+    /// Runs `process` the way the user's own ssh ran: from its directory,
+    /// with its agent. A directory that has gone since is left out rather
+    /// than failing the launch.
+    public func applyLaunchContext(to process: Process, environment: inout [String: String]) {
+        if let workingDirectory {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: workingDirectory, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                process.currentDirectoryURL = URL(fileURLWithPath: workingDirectory, isDirectory: true)
+            }
+        }
+        switch agentSocket {
+        case nil: break
+        case "": environment["SSH_AUTH_SOCK"] = nil
+        case let socket?: environment["SSH_AUTH_SOCK"] = socket
+        }
+    }
 }
 
 /// The ssh connection a terminal's foreground job *is*, if it is one.
@@ -88,7 +136,19 @@ public func remoteShellDestination(foregroundPid pid: pid_t) -> RemoteShellDesti
           (executable as NSString).lastPathComponent == "ssh",
           let arguments = processArguments(pid: pid)
     else { return nil }
+    #if os(Linux)
+    // Where it ran and with which agent, so Terminal's own connection is
+    // made the same way; see `RemoteShellDestination.workingDirectory`.
+    return parseSSHArguments(arguments).map { parsed in
+        var destination = parsed
+        let launch = processSSHLaunchContext(pid: pid)
+        destination.workingDirectory = launch.workingDirectory
+        destination.agentSocket = launch.agentSocket
+        return destination
+    }
+    #else
     return parseSSHArguments(arguments)
+    #endif
 }
 
 /// The ports of one connection an ssh process holds open, numbered the way the
@@ -121,8 +181,11 @@ public nonisolated struct SSHConnection: Equatable, Hashable, Sendable {
 /// The connections `pid` holds open, if it holds any.
 ///
 /// Read from the kernel rather than by running `lsof`: this is asked again
-/// every few seconds while a terminal sits inside ssh, and it is two syscalls.
-public func sshConnection(pid: pid_t) -> SSHConnection? {
+/// every few seconds while a terminal sits inside ssh, and it is two syscalls
+/// on macOS. On Linux it is a walk of the descriptor table and a bounded read
+/// of the TCP tables, so it is nonisolated: callers run it off the main
+/// actor.
+public nonisolated func sshConnection(pid: pid_t) -> SSHConnection? {
     guard pid > 0, let started = processStartTime(pid: pid) else { return nil }
     let ports = establishedTCPPorts(pid: pid)
     guard !ports.isEmpty else { return nil }
@@ -223,9 +286,12 @@ public func parseSSHArguments(_ arguments: [String]) -> RemoteShellDestination? 
 
 // MARK: - Process metadata
 
+// libproc and `kinfo_proc` are Darwin-only; Linux reads the same facts from
+// /proc in ProcessInspectionLinux.swift.
+#if canImport(Darwin)
 /// The local and foreign ports of every established TCP connection a process
 /// holds. Ports come back in network byte order, as they sit on the wire.
-private func establishedTCPPorts(pid: pid_t) -> [SSHConnectionPorts] {
+private nonisolated func establishedTCPPorts(pid: pid_t) -> [SSHConnectionPorts] {
     let size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
     guard size > 0 else { return [] }
     var descriptors = [proc_fdinfo](
@@ -259,7 +325,7 @@ private func establishedTCPPorts(pid: pid_t) -> [SSHConnectionPorts] {
 /// When a process started, for comparing its age against a process on another
 /// machine — an age is the same number on both sides of a clock difference,
 /// which a timestamp is not.
-private func processStartTime(pid: pid_t) -> Date? {
+private nonisolated func processStartTime(pid: pid_t) -> Date? {
     var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
     var info = kinfo_proc()
     var size = MemoryLayout<kinfo_proc>.stride
@@ -270,6 +336,7 @@ private func processStartTime(pid: pid_t) -> Date? {
             + TimeInterval(started.tv_usec) / 1_000_000
     )
 }
+#endif
 
 extension RemoteShellDestination {
     /// Whether a shell that called itself `reported` was running on this

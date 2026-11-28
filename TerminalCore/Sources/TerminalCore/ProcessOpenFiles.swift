@@ -3,6 +3,9 @@
 //  TerminalCore
 //
 
+// libproc is Darwin-only; Linux reads the same facts from /proc in
+// ProcessInspectionLinux.swift.
+#if canImport(Darwin)
 import Darwin
 import Foundation
 
@@ -76,3 +79,5 @@ public nonisolated func processParentPID(pid: pid_t) -> pid_t? {
     let parent = pid_t(info.pbi_ppid)
     return parent > 0 ? parent : nil
 }
+
+#endif
