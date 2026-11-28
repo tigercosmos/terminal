@@ -427,7 +427,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
         }
 
         Task { [weak self] in
-            let loaded = await Task.detached(priority: .utility) {
+            let loaded = await BlockingWork.run(qos: .utility) {
                 // Resolving the directory can mean asking the host where its
                 // login lands, or whether it answers to the name a shell
                 // reported — neither of which the main actor can wait on.
@@ -438,7 +438,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                         in: directory, recentCommitLimit: commitLimit
                     )
                 )
-            }.value
+            }
             guard let self, self.contextGeneration == generation,
                   self.statusRequestID == requestID,
                   self.panelRoot == root else { return }
@@ -1176,7 +1176,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
         )
 
         Task { [weak self] in
-            let batch = await Task.detached(priority: .userInitiated) {
+            let batch = await BlockingWork.run(qos: .userInitiated) {
                 var transcript: [String] = []
                 var failureCode: Int32?
                 var failureMessage: String?
@@ -1264,7 +1264,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                     failureMessage: failureMessage,
                     skipped: skipped
                 )
-            }.value
+            }
 
             guard let self, self.runningOperationID == operationID else { return }
             self.runningOperationID = nil
@@ -1368,7 +1368,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
         )
 
         Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) {
+            let result = await BlockingWork.run(qos: .userInitiated) {
                 guard Self.resolveRepositoryRoot(in: validationRoot) == expectedRepositoryRoot else {
                     return TrashResult(
                         moved: [], skipped: [],
@@ -1407,7 +1407,7 @@ public final class GitStatusModel: nonisolated ObservableObject {
                     }
                 }
                 return TrashResult(moved: moved, skipped: skipped, failure: failure)
-            }.value
+            }
 
             guard let self, self.runningOperationID == operationID else { return }
             self.runningOperationID = nil

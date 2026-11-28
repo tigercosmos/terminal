@@ -203,7 +203,7 @@ public final class FileTreeModel: nonisolated ObservableObject {
     /// window — the user exited ssh, or the panel followed another session.
     private func leaveHost(unless next: Source) {
         guard source != next, case .remote(let previous) = source else { return }
-        Task.detached(priority: .utility) { RemoteFileService.disconnect(from: previous) }
+        BlockingWork.start(qos: .utility) { RemoteFileService.disconnect(from: previous) }
         remoteListings = [:]
         loginDirectory = nil
         status = .ready
@@ -771,13 +771,13 @@ public final class FileTreeModel: nonisolated ObservableObject {
         let generation = generation
 
         Task { [weak self] in
-            let listing = await Task.detached(priority: .utility) {
+            let listing = await BlockingWork.run(qos: .utility) {
                 // Nothing is watching for this any more; do not pay for the
                 // connection. Only what the caller can already cancel reaches
                 // here early enough for this to fire.
                 guard !Task.isCancelled else { return nil as Result<RemoteFileService.Listing, RemoteFileService.Failure>? }
                 return RemoteFileService.attempt { try RemoteFileService.entries(in: dir, on: destination) }
-            }.value
+            }
             guard let self, let listing, self.generation == generation else { return }
             self.pendingDirectories.remove(dir)
             switch listing {

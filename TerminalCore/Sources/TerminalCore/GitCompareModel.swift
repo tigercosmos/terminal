@@ -454,13 +454,13 @@ public final class GitCompareModel: nonisolated ObservableObject {
         }
 
         Task { [weak self] in
-            let loaded = await Task.detached(priority: .utility) { () -> (GitDirectory, LoadResult) in
+            let loaded = await BlockingWork.run(qos: .utility) { () -> (GitDirectory, LoadResult) in
                 // See `GitStatusModel.refresh()`: placing a remote root means
                 // asking the host, so it happens here rather than on the way in.
                 let directory = root.directory()
                 let budget = budgetOverride ?? Self.loadBudget(for: directory)
                 return (directory, Self.load(root: directory, target: requested, budget: budget))
-            }.value
+            }
             guard let self, self.contextGeneration == generation,
                   self.loadRequestID == requestID,
                   self.panelRoot == root else { return }
@@ -502,9 +502,9 @@ public final class GitCompareModel: nonisolated ObservableObject {
         isRefreshing = true
 
         Task { [weak self] in
-            let resolution = await Task.detached(priority: .userInitiated) {
+            let resolution = await BlockingWork.run(qos: .userInitiated) {
                 Self.resolution(of: trimmed, in: root, timeout: Self.loadBudget(for: root))
-            }.value
+            }
             guard let self, self.contextGeneration == generation,
                   self.loadRequestID == requestID else { return }
             self.isRefreshing = false
@@ -614,7 +614,7 @@ public final class GitCompareModel: nonisolated ObservableObject {
         lastError = nil
 
         Task { [weak self] in
-            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
+            let failure = await BlockingWork.run(qos: .userInitiated) { () -> String? in
                 guard Self.resolveRepositoryRoot(in: root) == root.path else {
                     return String(localized: "Repository changed before the revert could run. Review the current changes and try again.", bundle: .module)
                 }
@@ -639,7 +639,7 @@ public final class GitCompareModel: nonisolated ObservableObject {
                 return Self.revertToTarget(
                     path: path, renameFrom: renameFrom, oid: oid, in: root, confirmed: confirmed
                 )
-            }.value
+            }
 
             guard let self, self.runningOperationID == operationID else { return }
             self.runningOperationID = nil
@@ -783,9 +783,9 @@ public final class GitCompareModel: nonisolated ObservableObject {
             isSearching = true
 
             Task { [weak self] in
-                let matches = await Task.detached(priority: .userInitiated) {
+                let matches = await BlockingWork.run(qos: .userInitiated) {
                     Self.pathsMatching(expression, paths: paths, in: root)
-                }.value
+                }
                 guard let self, self.contextGeneration == generation,
                       self.searchRequestID == requestID else { return }
                 self.isSearching = false
