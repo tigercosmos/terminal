@@ -32,7 +32,13 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v6
-      - run: make test-swift
+      # One test at a time. Hundreds of the tests start Git or another
+      # program and wait on it from a thread of Swift's cooperative pool,
+      # which on this three-core runner has three: run side by side, they
+      # held every thread for the first minute, and the tests that wait on a
+      # model with a deadline (the file tree's reveal and throttle) missed it
+      # now and then. Serial, the suite takes a minute or two here.
+      - run: make test-swift SWIFT_TEST_FLAGS=--no-parallel
 
   swift-linux:
     name: TerminalCore (Linux)

@@ -245,8 +245,10 @@ endif
 
 # No Xcode, no signing, and no app launch: the package holds the app's logic
 # that needs no window, so this is the suite to reach for first.
+# SWIFT_TEST_FLAGS reaches `swift test` as it is: CI's macOS job passes
+# --no-parallel (see .github/workflows/tests.yml for why).
 test-swift: ## Test the TerminalCore package
-	swift test --package-path $(CORE)
+	swift test --package-path $(CORE) $(SWIFT_TEST_FLAGS)
 	python3 scripts/test-remote-agents.py
 
 ifeq ($(HOST_OS),Linux)
