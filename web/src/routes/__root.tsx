@@ -15,12 +15,12 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       {
         title:
-          "Terminal — A macOS-native terminal workspace for AI-driven development",
+          "Terminal — A native macOS and Linux terminal workspace for AI-driven development",
       },
       {
         name: "description",
         content:
-          "Run your coding agents in the shell you already use, and review what they wrote without leaving it. Projects, persistent sessions, inline git diffs, and compare against any revision — in one native macOS window.",
+          "Run your coding agents in the shell you already use, and review what they wrote without leaving it. Projects, persistent sessions, inline git diffs, and compare against any revision — in one native window, on macOS and Linux.",
       },
       { name: "theme-color", content: "#0d1117" },
     ],

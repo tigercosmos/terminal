@@ -3,9 +3,10 @@
 There are two release paths, and they are independent:
 
 - **The GitHub Release `.dmg`** — what people download today. Pushing a `v*`
-  tag builds it in CI and attaches it to the release. No keys, no accounts, and
-  nothing to set up. It ships *unsigned*. See
-  [below](#the-github-release-dmg).
+  tag builds it in CI and attaches it to the release, with the Linux app's
+  `.deb` beside it. No keys, no accounts, and nothing to set up. It ships
+  *unsigned*. See [below](#the-github-release-dmg) and
+  [the `.deb`](#the-linux-deb).
 - **The signed, notarized, self-updating build** — `bun scripts/release.ts`,
   run on a maintainer's Mac. It needs a Developer ID, a Sparkle key, and a host
   for the archives, none of which this fork has yet. Everything after the next
@@ -68,6 +69,43 @@ xattr -dr com.apple.quarantine /Applications/Terminal.app
 The workflow puts that line in every release's notes, and the website repeats
 it under the download button. There is no in-app update from these builds —
 Sparkle stays off until the setup below exists.
+
+### The Linux `.deb`
+
+The same tag push builds the Linux app as a Debian package for Ubuntu 22.04,
+`tigercosmos-terminal_<version>_amd64.deb`, and attaches it to the same
+release:
+
+1. the `deb` job runs `make deb VERSION=<tag without its v>` in the
+   `swift:6.4.3-jammy` container, at the same time as the `dmg` job. `make deb`
+   refuses a version that is not `MARKETING_VERSION` (a `+suffix` or `~suffix`
+   is allowed), as the `.dmg`'s `--expect` does;
+2. the `publish-deb` job starts when both builds are done, whatever happened
+   to the `dmg` job. It uploads the `.deb` to the release the `dmg` job made.
+   If there is no release yet, because the `dmg` job failed or never started,
+   it creates the release with the same notes. The two jobs never try to
+   create the release at the same time.
+
+The package is what `make install` installs, under `/usr`: the app and the
+`terminal` command in `/usr/lib/terminal`, `/usr/bin/terminal` linked to the
+command, the resources in `/usr/share/terminal`, the app's own desktop entry
+(`terminal-linux --print-desktop-entry`) and its icons, and the licence in
+`/usr/share/doc/tigercosmos-terminal/copyright`. `Depends` comes from
+`dpkg-shlibdeps`, raised to the floors in the `Makefile`'s table. The
+binaries have no debug information. There are no maintainer scripts: dpkg's
+triggers update the desktop database and the icon cache. See
+[`scripts/build-deb.sh`](scripts/build-deb.sh).
+
+To build it by hand on Ubuntu 22.04, for example when the job fails:
+
+```sh
+make deb                    # build/tigercosmos-terminal_<version>_amd64.deb
+gh release upload v1.1 build/tigercosmos-terminal_1.1_amd64.deb
+```
+
+`make test-linux-install` builds the package too. It checks the package's
+fields and files, then runs the app unpacked from a temporary root. It never
+installs the package.
 
 ---
 

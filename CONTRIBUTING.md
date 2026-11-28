@@ -4,6 +4,11 @@ For anything larger than a fix, open an issue first —
 Terminal says no to features that fit some other tool better, and it's kinder to find
 that out before the work.
 
+Terminal supports macOS and Linux. The macOS app is built with Xcode 27
+(below); the Linux app, for Ubuntu 22.04 on X11, is built with Swift and GTK
+(see [Linux](#linux)). Both share `TerminalCore` and the Alacritty bridge, so
+a change there needs a build on both.
+
 ## Setup and build
 
 ```bash
@@ -53,6 +58,7 @@ lists, then:
 make                     # build the app and the terminal command (Debug)
 make run                 # build and launch it
 make linux-requirements  # check the toolchains and libraries against their floors
+make deb                 # the release's Debian package, into build/ (see RELEASING.md)
 ```
 
 The floors and the tested versions are in a table at the top of the
@@ -133,7 +139,7 @@ is read or changed:
 | `make test-linux-display` | The same test targets on a private X display, then the end-to-end check's smoke steps |
 | `make test-linux-smoke` | Only the smoke steps: launch, typed input, splits, quit and restore, a second window |
 | `make e2e` | The whole end-to-end check (`Sources/terminal-linux-check`) on a private X display |
-| `make test-linux-install` | A Release build installed into a staged prefix, then started and driven there |
+| `make test-linux-install` | A Release build installed into a staged prefix, then started and driven there; then the `.deb`, checked and run unpacked |
 
 The display targets use the Xvfb that `LINUX_TEST_DISPLAY=:N` names, or start
 their own with `xvfb-run`. They refuse `:0` and any display that is not your

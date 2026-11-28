@@ -10,7 +10,9 @@ export const Route = createFileRoute('/')({
   staleTime: 5 * 60 * 1000,
 })
 
-type Release = { version: string; minSystem: string; dmg: string }
+// `deb` is the Linux package the release workflow attaches beside the .dmg;
+// absent for a release made before it did, and then no Linux button is shown.
+type Release = { version: string; minSystem: string; dmg: string; deb?: string }
 
 // No Sparkle release host yet. Point this at the origin serving your archives
 // and appcast once one exists; until then the download comes from GitHub
@@ -87,10 +89,12 @@ async function fetchLatestGitHubRelease(): Promise<Release> {
     }
     const dmg = release.assets?.find((a) => a.name?.endsWith('.dmg'))?.browser_download_url
     if (!dmg) return FALLBACK
+    const deb = release.assets?.find((a) => a.name?.endsWith('.deb'))?.browser_download_url
     return {
       version: (release.tag_name ?? FALLBACK.version).replace(/^v/, ''),
       minSystem: FALLBACK.minSystem,
       dmg,
+      deb,
     }
   } catch {
     return FALLBACK
@@ -144,7 +148,7 @@ const FEATURES: { group: string; rows: Row[] }[] = [
       {
         name: 'A native Linux build',
         detail:
-          'a second frontend in Swift on GTK 4 and libadwaita runs the same core and Alacritty bridge — projects, splits, files, Git, Compare, the editor, the browser pane and the terminal command — on Ubuntu 22.04 with X11, built from source',
+          'a second frontend in Swift on GTK 4 and libadwaita runs the same core and Alacritty bridge — projects, splits, files, Git, Compare, the editor, the browser pane and the terminal command — on Ubuntu 22.04 with X11, as a .deb with each release or built from source',
       },
       {
         name: 'Hardened against untrusted input',
@@ -384,7 +388,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
   },
   {
     q: 'Does it run on Linux?',
-    a: 'On Ubuntu 22.04 with X11, built from source. A second, native frontend in Swift on GTK 4 and libadwaita shares the Mac app\'s core and its Alacritty bridge, so projects, splits, the panels, the editor, the browser pane and the terminal command all work there. Other distributions and Wayland are untested, there is no Linux download, and Alacritty is the only backend. The README lists the packages to install; make run builds and starts it, and make install puts it under ~/.local without root.',
+    a: 'Yes — Terminal runs on macOS and on Linux. On Linux it supports Ubuntu 22.04 with X11: install the .deb attached to each release with sudo apt install ./<file>.deb, or build from source. A second, native frontend in Swift on GTK 4 and libadwaita shares the Mac app\'s core and its Alacritty bridge, so projects, splits, the panels, the editor, the browser pane and the terminal command all work there. Other distributions and Wayland are untested, and Alacritty is the only backend. To build it, the README lists the packages to install; make run builds and starts it, and make install puts it under ~/.local without root.',
   },
   {
     q: 'What makes it "for AI-driven development"?',
@@ -425,7 +429,7 @@ function Home() {
       headerContent={
         <>
           <p className="text-foreground/70">
-            A macOS-native terminal workspace for{' '}
+            A native terminal workspace for macOS and Linux, built for{' '}
             <span className="text-brand">AI-driven development</span>.
             <span
               aria-hidden
@@ -461,6 +465,16 @@ function Home() {
               Build from source
             </a>
           )}
+          {latest?.deb ? (
+            <a
+              href={latest.deb}
+              download
+              className="inline-flex items-center gap-2 rounded-[9px] border border-border bg-card px-4 py-[7px] text-foreground transition-colors hover:border-brand hover:bg-brand/8 hover:text-brand"
+            >
+              <span className="i-mingcute-linux-fill size-4 shrink-0" />
+              Download .deb
+            </a>
+          ) : null}
           <a
             href={GITHUB_URL}
             target="_blank"
@@ -487,6 +501,7 @@ function Home() {
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
           {latest ? <Pill>v{latest.version}</Pill> : null}
           {latest ? <Pill>macOS {latest.minSystem}+</Pill> : null}
+          <Pill>Ubuntu 22.04 · X11</Pill>
           <Pill>free & open-source</Pill>
         </div>
       </section>

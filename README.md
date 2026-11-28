@@ -1,16 +1,21 @@
 # Terminal
 
-A macOS-native terminal workspace designed for AI-driven development. You run
-your coding agents in the shell exactly as you already do — Claude Code, Codex,
-Cursor, whatever you have — and the workspace gives you what agent work
-actually needs around it: the files they touched, the Git state they left, and
-a full diff and compare view, all one pane away from the shell that made them.
+A native terminal workspace for macOS and Linux, designed for AI-driven
+development. You run your coding agents in the shell exactly as you already
+do — Claude Code, Codex, Cursor, whatever you have — and the workspace gives
+you what agent work actually needs around it: the files they touched, the Git
+state they left, and a full diff and compare view, all one pane away from the
+shell that made them.
 
-Terminal is a fork of [Kero](https://kero.sh/). Download the latest `.dmg` from
-[Releases](https://github.com/tigercosmos/terminal/releases/latest) or build it
-from source; there is no `brew install` or tap for this fork. A native Linux
-build for Ubuntu 22.04 on X11 is built from source only — see
-[Linux](#linux-ubuntu-2204-x11).
+Terminal is a fork of [Kero](https://kero.sh/). It supports two platforms:
+
+- **macOS** 15.6 or later — download the `.dmg` from
+  [Releases](https://github.com/tigercosmos/terminal/releases/latest).
+- **Linux** — Ubuntu 22.04 with X11 — download the `.deb` from the same page.
+  See [Linux](#linux-ubuntu-2204-x11).
+
+Both can also be built from source. There is no `brew install` or tap for this
+fork.
 
 **[tigercosmos.github.io/terminal](https://tigercosmos.github.io/terminal/)** —
 the full feature list, every keyboard shortcut, and the changelog.
@@ -116,6 +121,8 @@ What this fork adds on top of [Kero](https://github.com/egoist/kero):
 
 ## Install
 
+### macOS (15.6 or later)
+
 Grab the `.dmg` from the
 [latest release](https://github.com/tigercosmos/terminal/releases/latest) and
 drag Terminal to Applications. This fork has no Developer ID, so the build is
@@ -144,8 +151,26 @@ including how to point builds at a beta Xcode.
 ### Linux (Ubuntu 22.04, X11)
 
 The Linux build is tested on Ubuntu 22.04 on X11 only. Other distributions and
-Wayland are untested, and there is no Linux release to download, so build it
-from source:
+Wayland are untested.
+
+**From the release.** Download `tigercosmos-terminal_<version>_amd64.deb` from
+the [latest release](https://github.com/tigercosmos/terminal/releases/latest)
+and install it with apt, which also installs the libraries it needs.
+WebKitGTK 6.0 comes from `jammy-updates`, which Ubuntu enables by default.
+
+```sh
+sudo apt install ./tigercosmos-terminal_<version>_amd64.deb
+```
+
+Terminal then appears in the launcher, and the `terminal` command is on `PATH`.
+`sudo apt remove tigercosmos-terminal` removes it.
+
+**For one user, without root.** With the build requirements below in place,
+`make install` puts a Release build under `~/.local`, with a desktop entry and
+the `terminal` command; pass `PREFIX=` for another directory. `make uninstall`
+removes only the files that the install recorded.
+
+**From source.**
 
 1. Install the system libraries. WebKitGTK 6.0 comes from `jammy-updates`.
 
@@ -154,7 +179,7 @@ from source:
      libgtksourceview-5-dev libwebkitgtk-6.0-dev libepoxy-dev
    ```
 
-2. Install Swift 6.2 or later with [swiftly](https://www.swift.org/install/linux/)
+2. Install Swift 6.4 or later with [swiftly](https://www.swift.org/install/linux/)
    and Rust 1.88 or later with [rustup](https://rustup.rs). The Makefile finds
    both in their default per-user locations, so neither has to be on `PATH`.
 3. Build and launch the app:
@@ -165,12 +190,9 @@ from source:
    make run
    ```
 
-`make install` puts a Release build under `~/.local` without root, with a
-desktop entry and the `terminal` command; pass `PREFIX=` for another directory.
-`make uninstall` removes only the files that the install recorded. Most app
-shortcuts are Ctrl+Shift with a letter, so plain Ctrl keys reach the shell; the
-app menu shows each one. Alt+D and Shift+Alt+D split right and down. Alacritty
-is the only terminal backend, and there is no updater.
+Most app shortcuts are Ctrl+Shift with a letter, so plain Ctrl keys reach the
+shell; the app menu shows each one. Alt+D and Shift+Alt+D split right and down.
+Alacritty is the only terminal backend, and there is no updater.
 
 ## Contributing
 
