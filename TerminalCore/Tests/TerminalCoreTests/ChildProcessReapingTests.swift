@@ -70,6 +70,60 @@ struct ChildProcessReapingTests {
         return 0
     }
 
+    /// Waited for from two threads at once, as `GitCommand` does — the watcher
+    /// `ChildProcessExit` starts and the caller — by many children side by
+    /// side, some already reaped by Foundation and some still running. When
+    /// Foundation had reaped a child, both threads once went into
+    /// `Process.waitUntilExit()`, and two waiters there release the process's
+    /// run loop source twice: CI crashed so. Rare in a test run, since it
+    /// needs Foundation to win a race; outside one, two threads in
+    /// `Process.waitUntilExit()` on running children crashed 3 runs of 3. In
+    /// a process of its own, so a crash fails this test, not the whole run.
+    @Test func aChildWaitedForFromTwoThreadsIsWaitedForOnce() async {
+        await #expect(processExitsWith: .success) {
+            exit(ChildProcessReapingTests.manyChildrenWaitedForTwice())
+        }
+    }
+
+    private static func manyChildrenWaitedForTwice() -> Int32 {
+        let failures = Failures()
+        DispatchQueue.concurrentPerform(iterations: 800) { index in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            // Half end at once; half are still running when both threads
+            // start waiting, and end at different moments.
+            let code = index % 3
+            process.arguments = ["-c", index % 2 == 0 ? "exit \(code)" : "sleep 0.0\(index % 9); exit \(code)"]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            let reaped = DispatchSemaphore(value: 0)
+            process.terminationHandler = { _ in reaped.signal() }
+            guard (try? process.runWithDefaultSignals()) != nil else {
+                failures.add()
+                return
+            }
+            // The quick half: Foundation reaps it first, so the watcher and
+            // this thread both find it gone and wait on Foundation's side.
+            if index % 2 == 0 { reaped.wait() }
+            let exited = DispatchSemaphore(value: 0)
+            let child = ChildProcessExit(process, signalling: exited)
+            child.waitUntilExit()
+            exited.wait()
+            if child.isRunning || child.terminationStatus != Int32(code) { failures.add() }
+        }
+        return failures.count == 0 ? 0 : 1
+    }
+
+    private final class Failures: @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var count = 0
+        func add() {
+            lock.lock()
+            count += 1
+            lock.unlock()
+        }
+    }
+
     private static func handler(of signal: Int32) -> Int {
         var current = sigaction()
         sigaction(signal, nil, &current)

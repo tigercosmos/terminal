@@ -51,9 +51,18 @@ nonisolated final class ChildProcessExit: @unchecked Sendable {
         }
     }
 
+    /// Never `Process.waitUntilExit()`: that runs a run loop on the calling
+    /// thread and, on leaving, releases the process's run loop source, which
+    /// Foundation's own exit handling releases too. One waiter it wakes only
+    /// after that handling; a second — and here there are two, the watcher
+    /// thread and the caller — can wake in the middle of it, and the source
+    /// is released twice: CI crashed so. Foundation reaped the child here, so
+    /// it has the status, and it sets `isRunning` false only after storing it.
     func waitUntilExit() {
         if recordedStatus != nil { return }
-        if case .reaped = inspect(options: 0) { process.waitUntilExit() }
+        if case .reaped = inspect(options: 0) {
+            while process.isRunning { usleep(1_000) }
+        }
     }
 
     /// The exit code, or the signal that ended the child, as `Process`
