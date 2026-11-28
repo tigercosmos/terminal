@@ -27,6 +27,7 @@ import WorkspaceModel
 ///
 /// Needs `terminal-cli` built beside the test bundle (`swift build
 /// --product terminal-cli`); skipped otherwise.
+extension LiveProcesses {
 @Suite(.serialized, .enabled(if: CommandRun.executable != nil, "build terminal-cli first"))
 struct CommandLineTests {
     @Test func theCommandDrivesTheAppFromOutsideAndInsideAPane() async throws {
@@ -266,6 +267,7 @@ struct CommandLineTests {
         #expect(unknown.status == 1)
         #expect(unknown.stderr == "terminal: Unknown Terminal command “+frobnicate”. Run `terminal +help`.\n")
     }
+}
 }
 
 /// Running the built command as its own process.

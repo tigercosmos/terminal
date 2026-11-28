@@ -44,6 +44,7 @@ final class ThemeControlLog {
 /// `theme.preview`, `theme.save` and `theme.cancel`: who may send them,
 /// what they check, and that a preview never outlives the command that
 /// started it.
+extension LiveProcesses {
 @Suite(.serialized)
 struct ThemePreviewTests {
     private func launchRequest(
@@ -443,4 +444,5 @@ struct ThemeBrowserCommandTests {
         #expect(piped.status == 1)
         #expect(piped.stderr.contains("needs an interactive terminal"))
     }
+}
 }

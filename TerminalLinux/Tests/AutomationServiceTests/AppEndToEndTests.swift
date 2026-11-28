@@ -28,6 +28,7 @@ import Testing
 ///
 /// Skipped unless both are set; refuses any display that is not an Xvfb or
 /// Xephyr of this user's, so it never opens a window on a desktop.
+extension LiveProcesses {
 @Suite(.serialized, .enabled(if: AppRun.configuration != nil, "set TERMINAL_E2E_APP and TERMINAL_E2E_DISPLAY"))
 struct AppEndToEndTests {
     @Test func theRealAppAnswersTheCommand() async throws {
@@ -270,6 +271,7 @@ struct AppEndToEndTests {
         #expect(windows.count == 1, "activated over D-Bus, the service opens its window: \(windows)")
         #expect(AppRun.appProcess(under: process, app: app) == service, "the service itself, not a second app")
     }
+}
 }
 
 enum AppRun {
