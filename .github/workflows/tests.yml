@@ -1,9 +1,13 @@
-# Runs the suites that need no GUI session on every pull request.
+# Runs the suites that need no GUI session on every pull request, and the
+# Linux app on a private X server.
 #
-# `make e2e` is deliberately absent: it launches the app and drives it, so it
-# needs a logged-in window server. It runs locally, and on a runner that has
-# one. Everything here is headless by construction — that is the whole reason
-# the logic was moved somewhere it could be.
+# `make e2e` is deliberately absent: it launches the app and drives it, so on
+# macOS it needs a logged-in window server, and on Linux its six hundred
+# steps take minutes and lean on timing a shared runner does not keep. It
+# runs locally, and on a runner that has one. The macOS jobs are
+# headless by construction — that is the whole reason the logic was moved
+# somewhere it could be; the Linux app's job brings its own display (Xvfb)
+# for its widget suites and a short smoke of the real app.
 name: Tests
 
 on:
@@ -30,6 +34,92 @@ jobs:
       - uses: actions/checkout@v6
       - run: make test-swift
 
+  swift-linux:
+    name: TerminalCore (Linux)
+    # The Linux app builds on this same package, and Linux swaps real pieces
+    # under it — /proc for libproc, OpenCombine for Combine, its own reader for
+    # the String Catalog — none of which the macOS job above compiles. The
+    # official image rather than whatever Swift the hosted runner carries: the
+    # manifest needs 6.2, and 22.04 is the release the Linux app targets. The
+    # image has no `make`, so this spells out what `make test-swift` runs.
+    runs-on: ubuntu-22.04
+    container: swift:6.2-jammy
+    steps:
+      - uses: actions/checkout@v6
+      - run: swift test --package-path TerminalCore
+      - run: python3 scripts/test-remote-agents.py
+
+  linux-app:
+    name: Linux app
+    # The Linux app as it ships, in one job so the build is made once: the
+    # install script's own tests and every test target with no display
+    # (`make test-linux`); the same targets again on a private X server, the
+    # pane checks — the renderer, the pointer and keyboard with the pane's own
+    # steps, the clipboard and the sessions, each a program of its own — and
+    # the real app's smoke — launch, a pane's output and typed input, splits,
+    # quit and restore, a second window (`make test-linux-display`); and a
+    # release build installed into a staged PREFIX, started from its desktop
+    # entry and driven by the installed `terminal` command
+    # (`make test-linux-install`). On the display a suite that skips for want
+    # of one fails, so a display that never came up cannot pass as green. The
+    # whole end-to-end check (`make e2e`) runs locally, as said above.
+    runs-on: ubuntu-22.04
+    # `--init` puts an init process at PID 1 that reaps orphans, as a desktop
+    # session's does. The runner's own PID 1 reaps nothing, so a job the app
+    # killed at quit (the smoke checks that it does) would stay a zombie,
+    # and the check could not tell it from one still running.
+    container:
+      image: swift:6.2-jammy
+      options: --init
+    steps:
+      # The colour themes are compiled from Vendor/libghostty-spm, the
+      # repository's only submodule.
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+      # The fonts are not decoration: the glyph tests measure CJK fallback and
+      # colour emoji, and without a covering font Pango draws a placeholder
+      # box that those measurements would be taken from instead. They are
+      # named, DejaVu as the default face included, so every run measures the
+      # same ones: the checks read no fonts but the system's.
+      # Git and ssh's client are named rather than taken from the image: the
+      # panels' tests drive real repositories, and the remote ones run ssh
+      # itself, through a ProxyCommand that fails at once. gdk-pixbuf's SVG
+      # loader is named too: the file icons are SVGs, and their tests decode
+      # every one. WebKitGTK 6.0 is the browser pane's web view; jammy has it
+      # in -updates and -security.
+      # For the display: Xvfb with xvfb-run and xauth, a private session bus
+      # (dbus-run-session), Mesa's software GL, desktop-file-validate for
+      # the installed desktop entry, and xwininfo (x11-utils), which the
+      # test of the real app's launch reads its window with. less and vim are
+      # the full-screen programs the pointer check's pane steps drive.
+      - name: Install GTK, the fonts the glyph tests measure, Git, ssh and Xvfb
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libwebkitgtk-6.0-dev libepoxy-dev pkg-config \
+            build-essential curl ca-certificates git openssh-client python3 \
+            fonts-noto-cjk fonts-noto-color-emoji fonts-dejavu-core librsvg2-common \
+            xvfb xauth dbus libgl1-mesa-dri desktop-file-utils x11-utils less vim
+      # Not as root, which the container runs as: tests that make a file or
+      # folder read-only to see a write refused would see it succeed.
+      - name: A user to test as
+        run: |
+          useradd --create-home tester
+          chown -R tester "$GITHUB_WORKSPACE"
+      - name: Install Rust
+        run: su tester -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+      # Each step runs whether or not the one before passed, so one failure
+      # cannot hide what the others would have found.
+      - name: Tests without a display
+        run: su tester -c 'PATH="$HOME/.cargo/bin:$PATH" make test-linux'
+      - name: Tests and pane checks on a private display, and the app's smoke
+        if: ${{ !cancelled() }}
+        run: su tester -c 'PATH="$HOME/.cargo/bin:$PATH" make test-linux-display'
+      - name: A release, installed and tried
+        if: ${{ !cancelled() }}
+        run: su tester -c 'PATH="$HOME/.cargo/bin:$PATH" make test-linux-install'
+
   rust:
     name: Alacritty bridge
     # Needs no Xcode at all, so it stays on the image it was proven on.
@@ -41,6 +131,26 @@ jobs:
         # The bridge carries a couple of long-standing findings; report them
         # without failing the run until they are cleared.
         continue-on-error: true
+
+  rust-linux:
+    name: Alacritty bridge (Linux)
+    # The Linux app links this same crate, and epoll reports a closing PTY
+    # differently from kqueue: a hangup arrives together with the last output,
+    # and the read after it fails with EIO. Both once lost a fast command's
+    # output or its exit, and neither can be reproduced on the macOS job above.
+    # Pinned to the release the Linux app targets rather than `ubuntu-latest`.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo test --locked --manifest-path Vendor/alacritty-bridge/Cargo.toml
+      - run: cargo clippy --locked --manifest-path Vendor/alacritty-bridge/Cargo.toml --all-targets -- -D warnings
+        continue-on-error: true
+        # A real shell in a real PTY, end to end through the C ABI — the unit
+        # tests above drive the parser but not the spawn.
+      - name: Spawn a shell headlessly
+        run: |
+          timeout 120 cargo run --locked --manifest-path Vendor/alacritty-bridge/Cargo.toml \
+            --example dump -- 'echo bridge-$((40+2))' | grep -q bridge-42
 
   web:
     name: Website

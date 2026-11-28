@@ -6,6 +6,14 @@
 
 # `swift test` output for the TerminalCore package.
 /TerminalCore/.build/
+# Only Linux has dependencies to pin (see Package.swift), so a tracked lockfile
+# would be rewritten or removed by every macOS build. The two direct
+# dependencies are pinned exactly in the manifest instead.
+/TerminalCore/Package.resolved
+
+# SwiftPM output for the Linux app. Its Package.resolved IS tracked: the package
+# only ever builds on Linux, so nothing rewrites it from another platform.
+/TerminalLinux/.build/
 
 # Rust build output for the Alacritty backend's bridge. Cargo.lock IS tracked:
 # the Xcode build phase passes --locked so a build is reproducible.
