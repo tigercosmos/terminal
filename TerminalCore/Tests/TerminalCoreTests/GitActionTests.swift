@@ -25,6 +25,19 @@ private enum TrashIsolation {
     }()
 }
 
+/// Whether this machine's temporary directory takes a file name that is not
+/// UTF-8, found by making one: ext4 does, APFS does not.
+private nonisolated enum FileNames {
+    static let acceptAnyBytes: Bool = {
+        let name = Array(NSTemporaryDirectory().utf8) + Array("not-utf8-\(getpid())-".utf8) + [0xFF, 0]
+        let made = name.map { CChar(bitPattern: $0) }.withUnsafeBufferPointer { creat($0.baseAddress!, 0o600) }
+        guard made >= 0 else { return false }
+        close(made)
+        name.map { CChar(bitPattern: $0) }.withUnsafeBufferPointer { _ = unlink($0.baseAddress!) }
+        return true
+    }()
+}
+
 /// Turns the main actor until `condition` holds or `seconds` pass.
 @MainActor
 private func eventually(seconds: Double = 20, _ condition: () -> Bool) async -> Bool {
@@ -74,7 +87,13 @@ private func read(_ repository: FixtureRepository, _ relativePath: String) -> St
 /// try to abuse them: names spelled like options, names that are not UTF-8,
 /// files written between the answer to a confirmation and the command it
 /// allowed.
+///
+/// One test at a time: each loads a repository on a detached task that blocks
+/// a thread of Swift's shared pool while Git runs, and run side by side —
+/// beside every other suite — they took the pool's few threads on a CI runner
+/// long enough for a load to miss its 20 s budget.
 @MainActor
+@Suite(.serialized)
 struct GitActionTests {
     init() {
         _ = TrashIsolation.prepared
@@ -172,7 +191,11 @@ struct GitActionTests {
     /// A file name is any bytes but NUL and `/`. Decoding the whole status at
     /// once turned one name with a stray byte into no output, and the panel
     /// reported a dirty tree as clean.
-    @Test func aFileNamedWithAnInvalidByteCostsOnlyItsOwnRow() async throws {
+    ///
+    /// Only where the file system takes such a name: APFS, macOS's, refuses
+    /// one that is not UTF-8, so there no repository can hold it.
+    @Test(.enabled(if: FileNames.acceptAnyBytes, "the file system refuses a file name that is not UTF-8"))
+    func aFileNamedWithAnInvalidByteCostsOnlyItsOwnRow() async throws {
         let repository = try FixtureRepository()
         try repository.write("a\n", to: "a.txt")
         repository.commit("First")

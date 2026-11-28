@@ -39,11 +39,12 @@ jobs:
     # The Linux app builds on this same package, and Linux swaps real pieces
     # under it — /proc for libproc, OpenCombine for Combine, its own reader for
     # the String Catalog — none of which the macOS job above compiles. The
-    # official image rather than whatever Swift the hosted runner carries: the
-    # manifest needs 6.2, and 22.04 is the release the Linux app targets. The
-    # image has no `make`, so this spells out what `make test-swift` runs.
+    # official image rather than whatever Swift the hosted runner carries:
+    # 6.4 is the Linux minimum (the Makefile's table says why), and 22.04 is
+    # the release the Linux app targets. The image has no `make`, so this
+    # spells out what `make test-swift` runs.
     runs-on: ubuntu-22.04
-    container: swift:6.2-jammy
+    container: swift:6.4.3-jammy
     steps:
       - uses: actions/checkout@v6
       - run: swift test --package-path TerminalCore
@@ -69,7 +70,7 @@ jobs:
     # killed at quit (the smoke checks that it does) would stay a zombie,
     # and the check could not tell it from one still running.
     container:
-      image: swift:6.2-jammy
+      image: swift:6.4.3-jammy
       options: --init
     steps:
       # The colour themes are compiled from Vendor/libghostty-spm, the
@@ -102,11 +103,14 @@ jobs:
             fonts-noto-cjk fonts-noto-color-emoji fonts-dejavu-core librsvg2-common \
             xvfb xauth dbus libgl1-mesa-dri desktop-file-utils x11-utils less vim
       # Not as root, which the container runs as: tests that make a file or
-      # folder read-only to see a write refused would see it succeed.
+      # folder read-only to see a write refused would see it succeed. The
+      # group too: Foundation copies a folder with its owner and group, and a
+      # checkout left in root's group makes every such copy (SwiftPM's
+      # resources, the agent installer's tests) fail with EPERM.
       - name: A user to test as
         run: |
           useradd --create-home tester
-          chown -R tester "$GITHUB_WORKSPACE"
+          chown -R tester:tester "$GITHUB_WORKSPACE"
       - name: Install Rust
         run: su tester -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
       # Each step runs whether or not the one before passed, so one failure

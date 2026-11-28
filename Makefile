@@ -6,7 +6,7 @@
 #   make build DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer
 #
 # On Linux the same two commands build and launch the GTK app instead: `make`
-# builds it and `make run` starts it. That needs Swift 6.2 or later, Rust, and
+# builds it and `make run` starts it. That needs Swift 6.4 or later, Rust, and
 # the GTK 4, libadwaita, GtkSourceView 5 and WebKitGTK 6.0 development
 # packages; no Xcode.
 
@@ -87,7 +87,7 @@ endif
 # machine run. Ubuntu 22.04 on X11 is the target; Wayland is unverified.
 #
 #   what                    floor   tested
-#   Swift                   6.2     6.2 (CI: swift:6.2-jammy), 6.4.3
+#   Swift                   6.4     6.4.3 (CI: swift:6.4.3-jammy)
 #   Rust (cargo)            1.88    1.100 (CI: rustup's stable)
 #   GTK 4          gtk4     4.6     4.6.9 (22.04)
 #   libadwaita     -1       1.1     1.1.7
@@ -96,10 +96,12 @@ endif
 #   GLib           -2.0     2.72    2.72.4
 #   libepoxy                1.5     1.5.10
 #
-# Swift 6.2 is also the manifests' tools version; Rust 1.88 is the newest
-# `rust-version` among the bridge's locked dependencies; 2.40 is the first
-# WebKitGTK with the 6.0 API.
-LINUX_SWIFT_FLOOR := 6.2
+# Swift 6.4 is the oldest the Linux app and its tests have been built with:
+# Swift 6.2's compiler crashes building TerminalCore's tests, though 6.2 is
+# still the manifests' tools version. Rust 1.88 is the newest `rust-version`
+# among the bridge's locked dependencies; 2.40 is the first WebKitGTK with
+# the 6.0 API.
+LINUX_SWIFT_FLOOR := 6.4
 LINUX_RUST_FLOOR := 1.88
 LINUX_PKG_FLOORS := gtk4:4.6 libadwaita-1:1.1 gtksourceview-5:5.4 webkitgtk-6.0:2.40 glib-2.0:2.72 epoxy:1.5
 else
