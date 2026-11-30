@@ -179,6 +179,48 @@ say "display ${DISPLAY:-none}, private bus, HOME=$HOME"
 # PALETTE_TIMING_FILES"), so the closing quote ends it as a space would.
 opt_in_skips='skipped: "(set |needs )?[A-Z][A-Z0-9]*_[A-Z0-9_]+[ =,"]'
 
+# One target's `swift test`, bounded from outside like every other check
+# here. A target takes seconds (under twenty on CI); one that hangs once held
+# CI for its whole six hours with nothing to show, since its log is printed
+# only when it ends. So at the bound the log gets the processes under the
+# test run, thread by thread with what each waits in, before they are
+# stopped: the log, printed then, names the test that started and never
+# ended, and what it was waiting on.
+# LINUX_TARGET_BOUND, in seconds, moves it (to see the snapshot, say).
+target_bound=${LINUX_TARGET_BOUND:-600}
+case $target_bound in '' | *[!0-9]*) fail "LINUX_TARGET_BOUND must be a number of seconds" ;; esac
+run_target() {
+    swift test --package-path "$package" --skip-build --filter "^$1\." >"$2" 2>&1 &
+    test_pid=$!
+    waited=0
+    while kill -0 "$test_pid" 2>/dev/null && [ $waited -lt $target_bound ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    if kill -0 "$test_pid" 2>/dev/null; then
+        {
+            echo "test-linux-display: $1 still running after ${target_bound}s; the processes under it:"
+            # The descendants of the run, found from every process's parent,
+            # then listed a thread to a line. Not the user's whole list: a
+            # desktop's is a thousand lines of other programs.
+            ps -u "$(id -u)" -o pid=,ppid= | awk -v root="$test_pid" '
+                { parent[$1] = $2 }
+                END {
+                    for (pid in parent) {
+                        for (up = pid; up != "" && up != 0 && up != 1; up = parent[up])
+                            if (up == root) { print pid; break }
+                    }
+                }' >"$2.pids"
+            ps -Lo pid,lwp,ppid,stat,etime,wchan:28,args -p "$(paste -sd, "$2.pids")"
+        } >>"$2" 2>&1
+        # SwiftPM passes the signal on to the test process it started.
+        kill -TERM "$test_pid" 2>/dev/null
+        sleep 10
+        kill -KILL "$test_pid" 2>/dev/null
+    fi
+    wait "$test_pid"
+}
+
 run_tests() {
     targets=${LINUX_TEST_TARGETS:-}
     [ -n "$targets" ] || fail "LINUX_TEST_TARGETS is empty"
@@ -197,7 +239,7 @@ run_tests() {
     for target in $targets; do
         log="$root/logs/$target.log"
         echo "== $target"
-        swift test --package-path "$package" --skip-build --filter "^$target\." >"$log" 2>&1
+        run_target "$target" "$log"
         status=$?
         cat "$log"
         [ $status -eq 0 ] || failed="$failed $target"

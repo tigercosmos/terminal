@@ -71,6 +71,10 @@ jobs:
     # of one fails, so a display that never came up cannot pass as green. The
     # whole end-to-end check (`make e2e`) runs locally, as said above.
     runs-on: ubuntu-22.04
+    # About twenty minutes when it passes. GitHub's own limit is six hours,
+    # which one hung test target once used up; the display script bounds
+    # each target too, so this catches only what that does not.
+    timeout-minutes: 60
     # `--init` puts an init process at PID 1 that reaps orphans, as a desktop
     # session's does. The runner's own PID 1 reaps nothing, so a job the app
     # killed at quit (the smoke checks that it does) would stay a zombie,
