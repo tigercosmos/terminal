@@ -156,6 +156,41 @@ struct KeroCodexThreadTests {
         #expect(reference.transcriptPath == threads.first?.rolloutPath)
     }
 
+    /// The archive search runs every few seconds while Codex is open, so a
+    /// thread already found keeps its rollout and header and only its
+    /// modification time is read again. A known rollout that went away is
+    /// searched for afresh rather than trusted.
+    @Test func knownThreadsAreNotSearchedForAgain() throws {
+        let home = try makeCodexHome()
+        defer { ScratchCleanup.remove(home) }
+        let locks = home.appendingPathComponent("thread-writer-locks")
+        try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
+        for id in [first, second] {
+            try Data().write(to: locks.appendingPathComponent("\(id).lock"))
+        }
+        let firstURL = try writeRollout(home: home, day: "2026/11/02", id: first, cwd: "/a")
+        let secondURL = try writeRollout(home: home, day: "2026/11/02", id: second, cwd: "/b")
+        let known = KeroAgentResume.codexLiveThreads(codexHome: home)
+        #expect(known.map(\.id) == [second, first].sorted())
+
+        // `first` keeps its header even though the file now says otherwise,
+        // which only a reread would see; its new modification time is taken.
+        try Data("not a header\n".utf8).write(to: firstURL)
+        let written = Date(timeIntervalSince1970: 1_793_800_000)
+        try FileManager.default.setAttributes(
+            [.modificationDate: written], ofItemAtPath: firstURL.path
+        )
+        // `second` moved to another day, so its known path no longer exists.
+        try FileManager.default.removeItem(at: secondURL)
+        let moved = try writeRollout(home: home, day: "2026/11/03", id: second, cwd: "/b")
+
+        let threads = KeroAgentResume.codexLiveThreads(codexHome: home, known: known)
+        let reused = try #require(threads.first { $0.id == first })
+        #expect(reused.cwd == "/a")
+        #expect(reused.modifiedAt == written)
+        #expect(threads.first { $0.id == second }?.rolloutPath == moved.path)
+    }
+
     /// A FIFO under the rollout's name would block an ordinary open until
     /// some writer appeared; the header read has to give up instead.
     @Test func aFIFOInPlaceOfTheRolloutIsNotRead() throws {

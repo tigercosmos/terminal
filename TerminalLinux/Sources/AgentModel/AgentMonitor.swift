@@ -307,7 +307,9 @@ public final class AgentMonitor: nonisolated ObservableObject {
             return codexThreads.threads
         }
         let home = KeroAgentResume.codexHomeURL(homeURL: environment.homeURL, environment: environment.variables)
-        let threads = KeroAgentResume.codexLiveThreads(codexHome: home)
+        let threads = KeroAgentResume.codexLiveThreads(
+            codexHome: home, known: codexThreads?.threads ?? []
+        )
         codexThreads = (threads, now)
         return threads
     }

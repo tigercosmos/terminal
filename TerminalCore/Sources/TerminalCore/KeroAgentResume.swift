@@ -365,10 +365,30 @@ public nonisolated extension KeroAgentResume {
     }
 
     /// Every live thread whose rollout can be found and read.
+    ///
+    /// `known` is what an earlier read returned. A thread's header never
+    /// changes and its rollout stays put, so a thread found there costs one
+    /// `stat` for its modification time instead of a search of up to 120 day
+    /// directories and a header parse. With ten live threads that search
+    /// took 17–35 ms, and it repeats every few seconds while Codex runs.
+    /// A known rollout that is gone is looked up again from scratch.
     static func codexLiveThreads(
-        codexHome: URL, fileManager: FileManager = .default
+        codexHome: URL, known: [KeroCodexThread] = [], fileManager: FileManager = .default
     ) -> [KeroCodexThread] {
-        codexLiveThreadIDs(codexHome: codexHome, fileManager: fileManager).compactMap { id in
+        let knownByID = Dictionary(
+            known.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        return codexLiveThreadIDs(codexHome: codexHome, fileManager: fileManager).compactMap { id in
+            if let previous = knownByID[id],
+               let attributes = try? fileManager.attributesOfItem(atPath: previous.rolloutPath),
+               attributes[.type] as? FileAttributeType == .typeRegular {
+                return KeroCodexThread(
+                    id: previous.id, rolloutPath: previous.rolloutPath, cwd: previous.cwd,
+                    createdAt: previous.createdAt,
+                    modifiedAt: attributes[.modificationDate] as? Date ?? previous.modifiedAt,
+                    originator: previous.originator
+                )
+            }
             guard let url = codexRolloutURL(
                 threadID: id, codexHome: codexHome, fileManager: fileManager
             ) else { return nil }

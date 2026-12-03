@@ -14,6 +14,12 @@ Write release notes for the final product users receive, not the development
 history. When a feature is still unreleased, fold its fixes and refinements into
 the original feature bullet instead of adding separate entries for them.
 
+## [unrelease]
+
+- Scrolling stays smooth while Codex is running. Since 0.10.0 Terminal
+  checked Codex's session files on the main thread every few seconds, and
+  each check could stall scrolling for a few frames
+
 ## [0.12.0]
 
 - Terminal now runs on Linux. A native GTK 4 build for Ubuntu 22.04 with X11

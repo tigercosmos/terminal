@@ -115,11 +115,24 @@ final class AgentAutomationMonitor {
     private var sessions: [WeakSession] = []
     private var timer: Timer?
     /// Every live Codex thread on this machine, shared by all panes and read
-    /// at most once per `codexThreadsLifetime`, only while some Codex pane
+    /// once per `codexThreadsRefreshAfter` or so, only while some Codex pane
     /// asks: listing the locks and parsing each thread's rollout header is
     /// file I/O that would otherwise repeat once per Codex pane per tick.
-    private var codexThreads: (threads: [KeroCodexThread], readAt: ContinuousClock.Instant)?
+    /// `readAt` is when the read began; `took` is how long it ran.
+    private var codexThreads: (
+        threads: [KeroCodexThread], readAt: ContinuousClock.Instant, took: Duration
+    )?
     private static let codexThreadsLifetime: Duration = .seconds(3)
+    /// When the next read starts, checked on every tick: early enough that
+    /// a read a tick late and slow to finish still lands inside
+    /// `codexThreadsLifetime`, so a pane asking every four ticks never finds
+    /// the list expired.
+    private static let codexThreadsRefreshAfter: Duration = .seconds(1.5)
+    /// A read of `codexThreads` is running on a thread of its own.
+    private var codexThreadsReading = false
+    /// When a pane last asked for `codexThreads`. Ticks keep the list fresh
+    /// only while some pane still asks, so no Codex pane means no reads.
+    private var codexThreadsWantedAt: ContinuousClock.Instant?
 
     private struct WeakSession {
         weak var session: TerminalSession?
@@ -145,25 +158,67 @@ final class AgentAutomationMonitor {
                 isFocused: TerminalManager.automationIsSessionFocused(session.id)
             )
         }
+        let now = ContinuousClock.now
+        if let wanted = codexThreadsWantedAt, now - wanted < Self.codexThreadsLifetime * 2 {
+            readCodexThreadsIfDue(now: now)
+        }
         if liveSessions.isEmpty {
             timer?.invalidate()
             timer = nil
         }
     }
 
-    func liveCodexThreads() -> [KeroCodexThread] {
+    /// The last read of the live Codex threads, or nil when none is younger
+    /// than `codexThreadsLifetime`.
+    ///
+    /// The read happens on a thread of its own, never here: it lists the
+    /// thread locks and, for a thread not seen before, searches the session
+    /// archive and parses a rollout header. On the main thread that stalled
+    /// drawing for tens of milliseconds each time it ran, so a trackpad
+    /// scroll hitched every three seconds while Codex was open.
+    ///
+    /// An older list is not handed out while the next read runs. A thread in
+    /// it may have ended since, and matching a pane against it could give
+    /// that pane the conversation of an agent that just exited. The limit
+    /// stretches by however long the read took, because no list can be
+    /// fresher than that: held to three seconds flat, reads slower than a
+    /// tick could expire just before every ask and leave a pane none at all.
+    /// Reading in place had the same bound, three seconds past a read's start
+    /// plus however long it ran.
+    func liveCodexThreads() -> [KeroCodexThread]? {
         let now = ContinuousClock.now
-        if let codexThreads, now - codexThreads.readAt < Self.codexThreadsLifetime {
-            return codexThreads.threads
+        codexThreadsWantedAt = now
+        readCodexThreadsIfDue(now: now)
+        guard let current = codexThreads,
+              now - current.readAt < Self.codexThreadsLifetime + current.took
+        else { return nil }
+        return current.threads
+    }
+
+    private func readCodexThreadsIfDue(now: ContinuousClock.Instant) {
+        guard !codexThreadsReading else { return }
+        if let current = codexThreads, now - current.readAt < Self.codexThreadsRefreshAfter {
+            return
         }
-        let files = FileManager.default
-        let home = KeroAgentResume.codexHomeURL(
-            homeURL: files.homeDirectoryForCurrentUser,
-            environment: ProcessInfo.processInfo.environment
-        )
-        let threads = KeroAgentResume.codexLiveThreads(codexHome: home, fileManager: files)
-        codexThreads = (threads, now)
-        return threads
+        codexThreadsReading = true
+        let known = codexThreads?.threads ?? []
+        // The monitor is a process-wide singleton, so holding it is free.
+        Task {
+            let threads = await BlockingWork.run(qos: .utility) {
+                let files = FileManager()
+                let home = KeroAgentResume.codexHomeURL(
+                    homeURL: files.homeDirectoryForCurrentUser,
+                    environment: ProcessInfo.processInfo.environment
+                )
+                return KeroAgentResume.codexLiveThreads(
+                    codexHome: home, known: known, fileManager: files
+                )
+            }
+            // Aged from when the read began: a lock can go away while the
+            // read is still walking the archive.
+            codexThreads = (threads, now, ContinuousClock.now - now)
+            codexThreadsReading = false
+        }
     }
 
     /// Whether another live pane runs a Codex agent in `cwd` that holds no
@@ -826,7 +881,9 @@ extension TerminalSession {
         // holds every live thread's, so the thread is matched to this pane by
         // the agent's directory and start time instead.
         let monitor = AgentAutomationMonitor.shared
-        let threads = monitor.liveCodexThreads()
+        // No fresh read is not the same as no live threads: an empty list
+        // here would drop a confirmed reference. This pane asks again shortly.
+        guard let threads = monitor.liveCodexThreads() else { return }
         if let current = agentSessionReference {
             // A live reference is kept as is. Matching goes by when threads
             // were used, so re-running it could move the pane onto another
