@@ -46,7 +46,8 @@ struct SettingsCommandsTests {
         for _ in 0..<40 { Command.named(.zoomIn)?.run(in: workspace) }
         #expect(settings.fontSize == AppSettings.fontSizeRange.upperBound)
         // At a bound the command that would cross it is off, so its key
-        // (Ctrl+minus is readline's undo) reaches the terminal instead.
+        // (Alt+minus is readline's negative argument) reaches the terminal
+        // instead.
         #expect(Command.named(.zoomIn)?.isEnabled(in: workspace) == false)
         #expect(Command.named(.zoomOut)?.isEnabled(in: workspace) == true)
         for _ in 0..<40 { Command.named(.zoomOut)?.run(in: workspace) }

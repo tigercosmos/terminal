@@ -108,6 +108,10 @@ void terminal_accessible_set_description(GtkAccessible *accessible, const char *
 void terminal_accessible_set_expanded(GtkAccessible *accessible, gboolean expanded);
 void terminal_accessible_set_selected(GtkAccessible *accessible, gboolean selected);
 void terminal_accessible_set_labelled_by(GtkAccessible *accessible, GtkAccessible *label);
+/// A `GtkBox` with `role` for screen readers — a tab, a tab list. The role
+/// is given at construction: GTK refuses to change it once the widget's
+/// accessible has been realized.
+GtkWidget *terminal_box_new_with_role(GtkOrientation orientation, int spacing, GtkAccessibleRole role);
 
 // MARK: - Dialogs and actions
 

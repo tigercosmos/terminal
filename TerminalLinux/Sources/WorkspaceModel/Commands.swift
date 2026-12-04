@@ -3,8 +3,8 @@
 //  TerminalLinux
 //
 //  The command list and the macOS shortcuts are from terminal/TerminalApp.swift
-//  (`TerminalCommands`) and terminal/CommandPaletteView.swift at c8401e4; the
-//  Linux keys are the mapping table in the Linux shell plan.
+//  (`TerminalCommands`) and terminal/CommandPaletteView.swift at c8401e4. The
+//  Linux keys are the macOS ones with Alt for ⌘ and Ctrl for ⌥.
 //
 
 import Foundation
@@ -15,17 +15,21 @@ import TerminalCore
 /// command reached any other way — a button calling a model method directly —
 /// is fine, but its key belongs here, so two features can never claim one.
 ///
-/// Keys follow one scheme, chosen so a shell or TUI keeps every key it reads:
-/// 1. App commands take Ctrl+Shift+key. Rarer ones take Ctrl+Shift+Alt+key.
-/// 2. Editor and find-bar commands keep plain keys, but only in *local* scope
-///    on their own widget, so they never fire while a terminal has focus.
-/// 3. A Ctrl-only or Alt-only key is taken from the shell only where GNOME
-///    Terminal also takes it (Ctrl+PageUp/PageDown, Alt+digit, font zoom).
-/// 4. Bracket and equals keys list both keyvals (`bracketright` and
+/// Keys follow the macOS app's, read through one translation:
+/// 1. Alt is ⌘, Ctrl is ⌥, and the Mac's Control stays Ctrl: ⌘T is Alt+T,
+///    ⌥⌘] is Ctrl+Alt+], ⌃1 is Ctrl+1. Alt+letter is the shell's Meta key,
+///    so a key ⌘ takes on the Mac no longer reaches readline or Emacs here —
+///    the user's choice, for one set of keys on both systems. Where two Mac
+///    keys would land on one (⌥⌘← and ⌃⌘← both Ctrl+Alt+Left), the rarer
+///    command takes Shift+Alt instead.
+/// 2. Editor and find-bar commands that are plain keys stay *local* to
+///    their own widget, so they never fire while a terminal has focus.
+/// 3. Bracket and equals keys list both keyvals (`bracketright` and
 ///    `braceright`), since which one GTK sees depends on Shift and layout.
-/// 5. A command is enabled only while it can do something. A disabled
-///    action lets its key through to the terminal, so Alt+Left with one pane
-///    is readline's word motion, not a focus move that goes nowhere.
+/// 4. A command is enabled only while it can do something. A disabled
+///    action lets its key through to the terminal, so Ctrl+1 with one tab,
+///    Ctrl+Alt+Left with one pane, or Alt+G with nothing searched, still
+///    reaches the program.
 /// `CommandTableTests` enforces the rules, and the duplicates.
 ///
 /// Application accelerators run in GTK's capture phase with global scope,
@@ -130,10 +134,11 @@ public struct Command {
     ]
 
     /// Keys the terminal pane binds in its own shortcut table besides copy
-    /// and paste (`TerminalPaneShortcut.defaults`): scrollback paging. No
-    /// command may take them, or the pane would never see them.
+    /// and paste (`TerminalPaneShortcut.defaults`): scrollback paging, the
+    /// Mac's ⌘PageUp and friends. No command may take them, or the pane would
+    /// never see them.
     public static let paneReservedAccelerators = [
-        "<Shift>Page_Up", "<Shift>Page_Down", "<Shift>Home", "<Shift>End",
+        "<Alt>Page_Up", "<Alt>Page_Down", "<Alt>Home", "<Alt>End",
     ]
 }
 
@@ -154,7 +159,7 @@ public nonisolated struct CommandID: RawRepresentable, Hashable, Sendable, Custo
     public static let commandPalette = Self(rawValue: "command-palette")
     public static let nextProject = Self(rawValue: "next-project")
     public static let previousProject = Self(rawValue: "prev-project")
-    /// Ctrl+Alt+1 through 9; `index` counts from 1, as the key does.
+    /// Alt+1 through 9; `index` counts from 1, as the key does.
     public static func selectProject(_ index: Int) -> Self { Self(rawValue: "select-project-\(index)") }
     public static let nextAgentNeedingAttention = Self(rawValue: "next-agent-attention")
 
@@ -171,6 +176,12 @@ public nonisolated struct CommandID: RawRepresentable, Hashable, Sendable, Custo
     public static let paste = Self(rawValue: "paste")
     public static let clearTerminal = Self(rawValue: "clear-terminal")
     public static let find = Self(rawValue: "find")
+    /// Find Next of whatever is focused, the Mac's ⌘G; the bars' own
+    /// Return runs `findBarNext`.
+    public static let findNext = Self(rawValue: "find-next")
+    /// Find and Replace in the focused editor, the Mac's ⌥⌘F, from anywhere
+    /// in the window; `editorFindAndReplace` is what it runs there.
+    public static let findAndReplace = Self(rawValue: "find-and-replace")
     public static let findBarNext = Self(rawValue: "find-bar-next")
     public static let findBarPrevious = Self(rawValue: "find-bar-previous")
     public static let findBarClose = Self(rawValue: "find-bar-close")
@@ -215,7 +226,7 @@ public nonisolated struct CommandID: RawRepresentable, Hashable, Sendable, Custo
     }
     public static let nextTab = Self(rawValue: "next-tab")
     public static let previousTab = Self(rawValue: "prev-tab")
-    /// Alt+1 through 9; `index` counts from 1, as the key does.
+    /// Ctrl+1 through 9; `index` counts from 1, as the key does.
     public static func selectTab(_ index: Int) -> Self { Self(rawValue: "select-tab-\(index)") }
     public static let tabSwitcher = Self(rawValue: "tab-switcher")
     public static let tabSwitcherPrevious = Self(rawValue: "tab-switcher-prev")
@@ -277,30 +288,30 @@ extension Command {
 
     private static var projectCommands: [Command] {
         [
-            Command(.newProject, "New Project", ["<Control><Shift>n"], .model(
+            Command(.newProject, "New Project", ["<Alt>n"], .model(
                 isEnabled: always, run: { $0.newProject() }
             )),
-            Command(.newSession, "New Session", ["<Control><Shift>t"], .model(
+            Command(.newSession, "New Session", ["<Alt>t"], .model(
                 isEnabled: always, run: { $0.newSession() }
             )),
-            // macOS's ⇧⌘N. Ctrl+Shift+N is New Project here, so Alt joins
-            // it. The app opens the window; the model knows none but its own.
-            Command(.newWindow, "New Window", ["<Control><Shift><Alt>n"], .hook(isEnabled: always)),
+            // macOS's ⇧⌘N. The app opens the window; the model knows none
+            // but its own.
+            Command(.newWindow, "New Window", ["<Shift><Alt>n"], .hook(isEnabled: always)),
             // No confirmation, running process or not: a product decision
             // kept from macOS. Disabled while the focused content has
             // unsaved edits and nothing is installed to ask about them: it
             // would stay open (`Project.closeBatch`), so the command would
             // do nothing — and closing it unasked would lose the edits.
-            Command(.closePane, "Close Pane", ["<Control><Shift>w"], .model(
+            Command(.closePane, "Close Pane", ["<Alt>w"], .model(
                 isEnabled: canCloseFocused, run: { $0.closeSelectedTab() }
             )),
-            Command(.quit, "Quit Terminal", ["<Control><Shift>q"], .hook(isEnabled: always)),
-            Command(.settings, "Settings…", ["<Control>comma"], .hook(isEnabled: always)),
-            Command(.commandPalette, "Command Palette…", ["<Control><Shift>p"], .hook(isEnabled: always)),
-            Command(.nextProject, "Next Project", ["<Control><Shift><Alt>Page_Down"], .model(
+            Command(.quit, "Quit Terminal", ["<Alt>q"], .hook(isEnabled: always)),
+            Command(.settings, "Settings…", ["<Alt>comma"], .hook(isEnabled: always)),
+            Command(.commandPalette, "Command Palette…", ["<Alt>p"], .hook(isEnabled: always)),
+            Command(.nextProject, "Next Project", ["<Control><Alt>bracketright", "<Control><Alt>braceright"], .model(
                 isEnabled: hasSeveralProjects, run: { $0.selectNextProject() }
             )),
-            Command(.previousProject, "Previous Project", ["<Control><Shift><Alt>Page_Up"], .model(
+            Command(.previousProject, "Previous Project", ["<Control><Alt>bracketleft", "<Control><Alt>braceleft"], .model(
                 isEnabled: hasSeveralProjects, run: { $0.selectPreviousProject() }
             )),
         ] + (1...9).map { number in
@@ -309,7 +320,7 @@ extension Command {
             // for tabs, so the menu does not grey out the current entry.
             Command(
                 .selectProject(number), "Project %lld", titleArgument: number,
-                ["<Control><Alt>\(number)"],
+                ["<Alt>\(number)"],
                 .model(
                     isEnabled: { hasSeveralProjects($0) && $0.projects.count >= number },
                     run: { $0.selectProject(index: number - 1) }
@@ -317,7 +328,7 @@ extension Command {
             )
         } + [
             Command(
-                .nextAgentNeedingAttention, "Next Agent Needing Attention", ["<Control><Shift>a"],
+                .nextAgentNeedingAttention, "Next Agent Needing Attention", ["<Shift><Alt>a"],
                 .hook(isEnabled: always)
             ),
         ]
@@ -326,17 +337,30 @@ extension Command {
     private static var terminalCommands: [Command] {
         let terminalFocused: @MainActor (Workspace) -> Bool = { $0.focusedSession != nil }
         return [
-            Command(.copy, "Copy", ["<Control><Shift>c"], scope: .pane, .hook(isEnabled: terminalFocused)),
-            Command(.paste, "Paste", ["<Control><Shift>v"], scope: .pane, .hook(isEnabled: terminalFocused)),
-            Command(.clearTerminal, "Clear Terminal", ["<Control><Shift>k"], .model(
+            Command(.copy, "Copy", ["<Alt>c"], scope: .pane, .hook(isEnabled: terminalFocused)),
+            Command(.paste, "Paste", ["<Alt>v"], scope: .pane, .hook(isEnabled: terminalFocused)),
+            Command(.clearTerminal, "Clear Terminal", ["<Alt>k"], .model(
                 isEnabled: terminalFocused, run: { $0.focusedSession?.clear() }
             )),
             // Opens the find bar of whatever is focused, seeded with the
             // selection — which also replaces macOS's Use Selection for Find.
             // The editor packages extend the hook to their own find. Enabled
             // only for what can be searched (`canFind`), so the key reaches
-            // a diff, or a file before its editor exists.
-            Command(.find, "Find…", ["<Control><Shift>f"], .hook(isEnabled: { $0.canFind })),
+            // a diff, or a file before its editor exists. The one ⌘F of the
+            // Mac: an editor's find too, so `editorFind` has no key.
+            Command(.find, "Find…", ["<Alt>f"], .hook(isEnabled: { $0.canFind })),
+            // ⌘G of the Mac, from anywhere in the window, as Find… is: the
+            // focused terminal's matches, or the focused editor's. So it has
+            // the key, and the bars' and editors' own Find Next have none.
+            // In a terminal only once something was searched there (rule 4):
+            // before that Alt+G is the program's, Emacs's M-g.
+            Command(.findNext, "Find Next", ["<Alt>g"], .model(isEnabled: { workspace in
+                if let session = workspace.focusedSession { return session.find?.query.isEmpty == false }
+                return workspace.canFind
+            }, run: { workspace in
+                let id: CommandID = workspace.focusedSession != nil ? .findBarNext : .editorFindNext
+                Command.named(id)?.run(in: workspace)
+            })),
             Command(
                 .findBarNext, "Find Next", ["Return", "KP_Enter"], scope: .terminalFindBar,
                 .hook(isEnabled: terminalFocused)
@@ -368,15 +392,23 @@ extension Command {
             }
         }
         return [
-            Command(.save, "Save", ["<Control>s"], scope: .editor, .hook(isEnabled: editable)),
-            Command(.editorFind, "Find…", ["<Control>f"], scope: .editor, .hook(isEnabled: editable)),
+            Command(.save, "Save", ["<Alt>s"], scope: .editor, .hook(isEnabled: editable)),
+            Command(.editorFind, "Find…", [], scope: .editor, .hook(isEnabled: editable)),
+            // ⌥⌘F of the Mac, from anywhere in the window: off while a
+            // terminal is focused, whose output cannot be replaced, so the
+            // key is its program's there.
+            Command(.findAndReplace, "Find and Replace…", ["<Control><Alt>f"], .model(
+                isEnabled: { $0.canReplace },
+                run: { Command.named(.editorFindAndReplace)?.run(in: $0) }
+            )),
             Command(
-                .editorFindAndReplace, "Find and Replace…", ["<Control>h"], scope: .editor,
+                .editorFindAndReplace, "Find and Replace…", [], scope: .editor,
                 .hook(isEnabled: editable)
             ),
-            Command(.editorFindNext, "Find Next", ["F3"], scope: .editor, .hook(isEnabled: editable)),
+            Command(.editorFindNext, "Find Next", [], scope: .editor, .hook(isEnabled: editable)),
+            // No key, as on macOS: ⇧⌘G is the Git panel's.
             Command(
-                .editorFindPrevious, "Find Previous", ["<Shift>F3"], scope: .editor,
+                .editorFindPrevious, "Find Previous", [], scope: .editor,
                 .hook(isEnabled: editable)
             ),
             // Plain keys, local to the diff view (rule 2): a terminal keeps
@@ -397,47 +429,46 @@ extension Command {
             ))
         }
         return [
-            Command(.toggleLeftSidebar, "Toggle Left Sidebar", ["<Control><Shift>b"], .model(
+            Command(.toggleLeftSidebar, "Toggle Left Sidebar", ["<Alt>b"], .model(
                 isEnabled: always, run: { $0.isLeftSidebarVisible.toggle() }
             )),
-            Command(.toggleRightSidebar, "Toggle Right Sidebar", ["<Control><Shift><Alt>b"], .model(
+            Command(.toggleRightSidebar, "Toggle Right Sidebar", ["<Shift><Alt>b"], .model(
                 isEnabled: { hasProject($0) && !$0.availablePanels.isEmpty },
                 run: { $0.isRightPanelVisible.toggle() }
             )),
-            panel(.toggleFilesPanel, "Toggle Files Panel", "<Control><Shift>e", .files),
-            panel(.toggleGitPanel, "Toggle Git Panel", "<Control><Shift>g", .git),
-            // Ctrl+Shift+C is the terminal's Copy, so Compare takes M.
-            panel(.toggleComparePanel, "Toggle Compare Panel", "<Control><Shift>m", .compare),
-            // Overrides GTK's Inspector key, which runs in the bubble phase
-            // after application accelerators.
-            panel(.toggleInfoPanel, "Toggle Info Panel", "<Control><Shift>i", .info),
+            panel(.toggleFilesPanel, "Toggle Files Panel", "<Shift><Alt>e", .files),
+            panel(.toggleGitPanel, "Toggle Git Panel", "<Shift><Alt>g", .git),
+            panel(.toggleComparePanel, "Toggle Compare Panel", "<Shift><Alt>c", .compare),
+            panel(.toggleInfoPanel, "Toggle Info Panel", "<Shift><Alt>i", .info),
             // No key and no menu item, as on macOS: a debug aid the palette
             // offers once the window that draws the badge installs the hook.
             // The palette reads "Hide FPS Counter" while it shows.
             Command(.toggleFPSCounter, "Show FPS Counter", [], .hook(isEnabled: always)),
             // Font zoom: the terminal font, or the sidebar font after a
             // click in a sidebar, as on macOS. Settings owns both
-            // sizes. Ctrl+- would otherwise send ^_, readline's undo, which
-            // Ctrl+/ also does; GNOME Terminal takes it the same way. Only
-            // Settings knows the sizes, so its hooks carry the condition
-            // (`setHook(_:isEnabled:for:)`): at a limit, or already at the
-            // default size, the key reaches the shell.
+            // sizes. Only Settings knows the sizes, so its hooks carry the
+            // condition (`setHook(_:isEnabled:for:)`): at a limit, or
+            // already at the default size, the key reaches the shell.
             Command(
-                .zoomIn, "Zoom In", ["<Control>plus", "<Control>equal", "<Control>KP_Add"],
+                .zoomIn, "Zoom In", ["<Alt>plus", "<Alt>equal", "<Alt>KP_Add"],
                 .hook(isEnabled: always)
             ),
             Command(
-                .zoomOut, "Zoom Out", ["<Control>minus", "<Control>KP_Subtract"],
+                .zoomOut, "Zoom Out", ["<Alt>minus", "<Alt>KP_Subtract"],
                 .hook(isEnabled: always)
             ),
-            Command(.zoomReset, "Actual Size", ["<Control>0", "<Control>KP_0"], .hook(isEnabled: always)),
+            Command(.zoomReset, "Actual Size", ["<Alt>0", "<Alt>KP_0"], .hook(isEnabled: always)),
         ]
     }
 
-    /// App accelerators that take a key a shell or full-screen program
-    /// reads, on purpose. Everything else in the table must leave such keys
-    /// alone; the table's tests enforce both halves.
-    public static let deliberateShellAccelerators: Set<String> = ["<Alt>d", "<Shift><Alt>d"]
+    /// App accelerators that take a key the desktop binds, on purpose: ⌥⌘
+    /// and the arrows are Focus Pane on the Mac, and Ctrl+Alt+arrows switch
+    /// workspaces in GNOME, which sees them first. They reach the app once
+    /// GNOME's are rebound. Everything else in the table must leave the
+    /// desktop's keys alone; the table's tests enforce both halves.
+    public static let deliberateDesktopAccelerators: Set<String> = [
+        "<Control><Alt>Left", "<Control><Alt>Right", "<Control><Alt>Up", "<Control><Alt>Down",
+    ]
 
     private static var paneCommands: [Command] {
         func split(_ id: CommandID, _ title: String, _ keys: [String], _ edge: PaneDropEdge) -> Command {
@@ -446,22 +477,16 @@ extension Command {
             }))
         }
         var commands = [
-            // Alt+D and Shift+Alt+D are the user's choice for the two splits
-            // they use all day, and the one place this table takes a key a
-            // shell reads: Alt+D is readline's delete-word-forward. Listed in
-            // `deliberateShellAccelerators` so the rule against such keys
-            // still holds for everything else.
             split(.splitRight, "Split Right", ["<Alt>d"], .right),
             split(.splitDown, "Split Down", ["<Shift><Alt>d"], .bottom),
             split(.splitLeft, "Split Left", [], .left),
             split(.splitUp, "Split Up", [], .top),
         ]
-        // Alt+arrows, as in Tilix and Terminator. Enabled only toward a
-        // pane, so the shell keeps Alt+Left/Right word motion in a single
-        // pane and wherever there is nothing that way.
+        // ⌥⌘ and the arrows. Enabled only toward a pane, so with nothing
+        // that way the key goes on to the terminal.
         commands += PaneFocusDirection.allCases.map { direction in
             Command(
-                .focusPane(direction), "Focus Pane \(direction.titleWord)", ["<Alt>\(direction.arrowKey)"],
+                .focusPane(direction), "Focus Pane \(direction.titleWord)", ["<Control><Alt>\(direction.arrowKey)"],
                 .model(
                     isEnabled: { $0.selectedProject?.selectedTab?.paneID(toward: direction) != nil },
                     run: { $0.selectedProject?.selectedTab?.focus(direction) }
@@ -471,24 +496,29 @@ extension Command {
         commands += [
             Command(
                 .focusPreviousPane, "Focus Previous Pane",
-                ["<Control><Shift>bracketleft", "<Control><Shift>braceleft"],
+                ["<Alt>bracketleft"],
                 .model(isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.focusPrevious() })
             ),
             Command(
                 .focusNextPane, "Focus Next Pane",
-                ["<Control><Shift>bracketright", "<Control><Shift>braceright"],
+                ["<Alt>bracketright"],
                 .model(isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.focusNext() })
             ),
             // Shift+Return alone stays the program's: Claude Code's newline.
-            Command(.togglePaneZoom, "Toggle Pane Zoom", ["<Control><Shift>Return"], .model(
+            Command(.togglePaneZoom, "Toggle Pane Zoom", ["<Shift><Alt>Return"], .model(
                 isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.toggleZoom() }
             )),
             Command(
-                .equalizePanes, "Equalize Panes", ["<Control><Shift><Alt>equal", "<Control><Shift><Alt>plus"],
-                .model(isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.equalize() })
+                .equalizePanes, "Equalize Panes", ["<Control><Alt>equal", "<Control><Alt>plus"],
+                // Only while it would move a divider (rule 4).
+                .model(
+                    isEnabled: { $0.selectedProject?.selectedTab?.canEqualize == true },
+                    run: { $0.selectedProject?.selectedTab?.equalize() }
+                )
             ),
         ]
-        // Shift+Alt+arrows: GNOME owns Ctrl+Shift+Alt+arrows.
+        // ⌃⌘ and the arrows on the Mac, which would be Ctrl+Alt+arrows here
+        // — Focus Pane's — so Shift+Alt+arrows (rule 1).
         commands += PaneFocusDirection.allCases.map { direction in
             Command(
                 .resizePane(direction), "Resize Pane \(direction.titleWord)",
@@ -505,9 +535,8 @@ extension Command {
     /// macOS's New Browser Tab (File menu), the palette's New Browser Pane,
     /// and the Browser menu. Every one but New Browser Tab acts on the
     /// focused browser and is enabled only while one is focused, so its key
-    /// reaches a terminal everywhere else. macOS's ⌘L and ⌘R are Ctrl+Shift
-    /// here (rule 1): Ctrl+L is a shell's clear-screen, Ctrl+R its history
-    /// search.
+    /// reaches a terminal everywhere else: Alt+L and Alt+R, the Mac's ⌘L
+    /// and ⌘R, stay readline's in a terminal.
     private static var browserCommands: [Command] {
         let browserFocused: @MainActor (Workspace) -> Bool = { $0.selectedBrowser != nil }
         return [
@@ -518,10 +547,10 @@ extension Command {
             Command(.newBrowserPane, "New Browser Pane", [], .model(
                 isEnabled: canSplit, run: { $0.newBrowserPane() }
             )),
-            Command(.focusAddressBar, "Focus Address Bar", ["<Control><Shift>l"], .model(
+            Command(.focusAddressBar, "Focus Address Bar", ["<Alt>l"], .model(
                 isEnabled: browserFocused, run: { $0.selectedBrowser?.focusAddressBar() }
             )),
-            Command(.reloadPage, "Reload Page", ["<Control><Shift>r"], .model(
+            Command(.reloadPage, "Reload Page", ["<Alt>r"], .model(
                 isEnabled: browserFocused, run: { $0.selectedBrowser?.reload() }
             )),
             Command(.stopLoading, "Stop Loading", [], .model(
@@ -538,18 +567,17 @@ extension Command {
 
     private static var tabCommands: [Command] {
         [
-            Command(.nextTab, "Next Tab", ["<Control>Page_Down"], .model(
+            Command(.nextTab, "Next Tab", ["<Shift><Alt>bracketright", "<Shift><Alt>braceright"], .model(
                 isEnabled: hasSeveralTabs, run: { $0.selectedProject?.selectNext() }
             )),
-            Command(.previousTab, "Previous Tab", ["<Control>Page_Up"], .model(
+            Command(.previousTab, "Previous Tab", ["<Shift><Alt>bracketleft", "<Shift><Alt>braceleft"], .model(
                 isEnabled: hasSeveralTabs, run: { $0.selectedProject?.selectPrevious() }
             )),
         ] + (1...9).map { number in
-            // Alt+digit is readline's digit argument; GNOME Terminal and
-            // AdwTabView take it for tabs as well — but only with tabs to
-            // choose between, so a single tab leaves it to readline.
+            // ⌃1–⌃9, as on the Mac; only with tabs to choose between, so a
+            // single tab leaves the key to the terminal.
             Command(
-                .selectTab(number), "Tab %lld", titleArgument: number, ["<Alt>\(number)"],
+                .selectTab(number), "Tab %lld", titleArgument: number, ["<Control>\(number)"],
                 .model(
                     isEnabled: { hasSeveralTabs($0) && ($0.selectedProject?.tabs.count ?? 0) >= number },
                     run: { $0.selectedProject?.select(index: number - 1) }

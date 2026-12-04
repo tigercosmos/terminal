@@ -29,7 +29,7 @@ import WorkspaceModel
 /// (350 ms) — macOS's timings.
 ///
 /// Where this departs from macOS on purpose:
-/// - Ctrl+S saves a Git panel diff's edits too; macOS could not save them.
+/// - Alt+S saves a Git panel diff's edits too; macOS could not save them.
 /// - Changed characters inside a changed line are highlighted, and the
 ///   header has previous/next change buttons. macOS has neither.
 /// - The column names sit in a header paned of their own, kept over the

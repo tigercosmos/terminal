@@ -34,7 +34,7 @@ public struct PaletteEntry {
     public let title: String
     /// Secondary text after the title: a file's directory, a session's.
     public let subtitle: String?
-    /// The accelerator as a user reads it, `Shift+Ctrl+T`.
+    /// The accelerator as a user reads it, `Alt+T`.
     public let shortcut: String?
     public let iconName: String
     /// What the filter matches; the title when nil. Widened for files and

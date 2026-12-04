@@ -145,7 +145,7 @@ public final class TerminalFindBar {
     /// bar calls it straight after changing the find, while GTK is still
     /// handling the key that asked: GTK delivers every queued key event
     /// before an idle source runs, so with the render left to idle, keys
-    /// typed right after Ctrl+Shift+F would reach the shell — a search
+    /// typed right after Alt+F would reach the shell — a search
     /// ending in Return would run as a command — and keys typed right after
     /// Escape would land in a field that still had focus. The idle render
     /// that follows finds nothing left to do.

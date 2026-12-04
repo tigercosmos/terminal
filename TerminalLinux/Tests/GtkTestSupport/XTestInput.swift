@@ -25,6 +25,7 @@ public final class XTestInput {
     public enum Keysym {
         public static let shiftL: UInt = 0xffe1
         public static let controlL: UInt = 0xffe3
+        public static let altL: UInt = 0xffe9
         public static let returnKey: UInt = 0xff0d
         public static let escape: UInt = 0xff1b
         public static let left: UInt = 0xff51
@@ -125,9 +126,10 @@ public final class XTestInput {
     }
 
     /// Presses and releases the key named `name` ("Return", "a", "Menu"),
-    /// with Control held when asked.
-    public func key(_ name: String, control: Bool = false) {
-        tap(name.withCString { stringToKeysym($0) }, holding: control ? [Keysym.controlL] : [])
+    /// with Control or Alt held when asked.
+    public func key(_ name: String, control: Bool = false, alt: Bool = false) {
+        let held = (control ? [Keysym.controlL] : []) + (alt ? [Keysym.altL] : [])
+        tap(name.withCString { stringToKeysym($0) }, holding: held)
     }
 
     /// Gives the X window `window` the input focus: with no window manager

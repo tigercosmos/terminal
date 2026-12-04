@@ -10,9 +10,10 @@ import WorkspaceFakes
 
 @testable import WorkspaceModel
 
-/// The command table's rules: unique names and keys, no key a shell or TUI
-/// needs, titles that carry their translations over from macOS, and the
-/// model commands doing what they say.
+/// The command table's rules: unique names and keys, the macOS keys with Alt
+/// for ⌘ and Ctrl for ⌥, no key the desktop or typing needs, titles that
+/// carry their translations over from macOS, and the model commands doing
+/// what they say.
 struct CommandTableTests {
     // MARK: - Names and keys
 
@@ -59,14 +60,15 @@ struct CommandTableTests {
         }
     }
 
-    /// The keys a shell, an editor in the terminal, or a TUI reads, and the
-    /// ones the desktop takes before the app could see them.
-    @Test func noAppKeyStealsFromTheShellOrTheDesktop() {
+    /// The keys typing and control characters need, and the ones the
+    /// desktop takes before the app could see them. Alt+letter, the shell's
+    /// Meta, is the app's by design: Alt is ⌘.
+    @Test func noAppKeyStealsFromTypingOrTheDesktop() {
         var deliberate: Set<String> = []
         for command in Command.commands(in: .app) {
             for name in command.accelerators {
                 guard let accelerator = Accelerator(name), let reason = accelerator.conflict else { continue }
-                if Command.deliberateShellAccelerators.contains(name) {
+                if Command.deliberateDesktopAccelerators.contains(name) {
                     deliberate.insert(name)
                 } else {
                     Issue.record("\(command.name) takes \(accelerator): \(reason)")
@@ -75,27 +77,56 @@ struct CommandTableTests {
         }
         // The exceptions are exactly the keys that need one: an entry nothing
         // uses, or one that no longer conflicts, has no business in the list.
-        #expect(deliberate == Command.deliberateShellAccelerators)
+        #expect(deliberate == Command.deliberateDesktopAccelerators)
     }
 
-    /// The pane's own keys obey the same rules: Ctrl+Shift+C and V.
+    /// The pane's own keys obey the same rules: Alt+C and V, and the
+    /// scrollback's Alt+PageUp and friends.
     @Test func paneKeysStealNothingEither() {
         for accelerator in (Command.commands(in: .pane).flatMap(\.accelerators)
             + Command.paneReservedAccelerators).compactMap(Accelerator.init) {
-            #expect(accelerator.conflict == nil || accelerator.modifiers == [.shift], "\(accelerator)")
+            #expect(accelerator.conflict == nil, "\(accelerator)")
+        }
+    }
+
+    /// The keys are the Mac's, read with Alt for ⌘ and Ctrl for ⌥: a sample
+    /// from each menu, so a key drifting from the Mac's is caught.
+    @Test func keysAreTheMacOnesWithAltForCommand() {
+        let expected: [(CommandID, String)] = [
+            (.newProject, "<Alt>n"), (.newSession, "<Alt>t"), (.newWindow, "<Shift><Alt>n"),
+            (.closePane, "<Alt>w"), (.quit, "<Alt>q"), (.settings, "<Alt>comma"), (.commandPalette, "<Alt>p"),
+            (.nextProject, "<Control><Alt>bracketright"), (.selectProject(2), "<Alt>2"),
+            (.nextAgentNeedingAttention, "<Shift><Alt>a"), (.copy, "<Alt>c"), (.paste, "<Alt>v"),
+            (.clearTerminal, "<Alt>k"), (.find, "<Alt>f"), (.save, "<Alt>s"),
+            (.findAndReplace, "<Control><Alt>f"), (.findNext, "<Alt>g"),
+            (.toggleLeftSidebar, "<Alt>b"), (.toggleRightSidebar, "<Shift><Alt>b"),
+            (.toggleFilesPanel, "<Shift><Alt>e"), (.toggleGitPanel, "<Shift><Alt>g"),
+            (.toggleComparePanel, "<Shift><Alt>c"), (.toggleInfoPanel, "<Shift><Alt>i"),
+            (.zoomIn, "<Alt>plus"), (.zoomOut, "<Alt>minus"), (.zoomReset, "<Alt>0"),
+            (.focusAddressBar, "<Alt>l"), (.reloadPage, "<Alt>r"),
+            (.splitRight, "<Alt>d"), (.splitDown, "<Shift><Alt>d"),
+            (.focusPane(.left), "<Control><Alt>Left"), (.focusPreviousPane, "<Alt>bracketleft"),
+            (.togglePaneZoom, "<Shift><Alt>Return"), (.equalizePanes, "<Control><Alt>equal"),
+            (.nextTab, "<Shift><Alt>bracketright"), (.selectTab(3), "<Control>3"), (.tabSwitcher, "<Control>Tab"),
+        ]
+        for (id, accelerator) in expected {
+            #expect(Command.named(id)?.accelerators.first == accelerator, "\(id)")
         }
     }
 
     @Test func theRulesCatchWhatTheyShould() {
         let stolen = [
-            "a", "F10", "Return", "<Shift>a", "<Control>c", "<Control>bracketleft", "<Alt>b", "<Alt><Shift>f",
-            "<Control><Alt>e", "<Control><Shift>u", "<Control><Alt>Left", "<Control><Shift><Alt>r",
-            "<Control><Alt>t", "<Alt>F4", "<Super>t",
+            "a", "F10", "Return", "<Shift>a", "<Control>c", "<Control>bracketleft",
+            "<Control><Shift>u", "<Control><Alt>Left", "<Control><Shift><Alt>r",
+            "<Control><Alt>t", "<Alt>F4", "<Super>t", "<Alt>Tab", "<Alt>grave", "<Alt>space",
         ]
         for accelerator in stolen {
             #expect(Accelerator(accelerator)?.conflict != nil, "\(accelerator)")
         }
-        for accelerator in ["<Control><Shift>t", "<Alt>1", "<Control>Page_Up", "<Control>minus", "<Shift><Alt>Up"] {
+        for accelerator in [
+            "<Alt>t", "<Shift><Alt>b", "<Alt>1", "<Control>1", "<Control><Alt>f", "<Control><Alt>bracketright",
+            "<Alt>minus", "<Shift><Alt>Up",
+        ] {
             #expect(Accelerator(accelerator)?.conflict == nil, "\(accelerator)")
         }
     }
@@ -180,17 +211,23 @@ struct CommandTableTests {
         #expect(workspace.tab?.allPanes.count == 2)
     }
 
-    /// Rule 5: a command enabled while it can do nothing still eats its
-    /// key, and the shell never sees it — Alt+Left in a single pane, Alt+1
-    /// with one tab. In states where navigation has nowhere to go, every
-    /// enabled app command whose key a shell or TUI can read must change
-    /// something when run. Keys holding both Ctrl and Shift are left out:
-    /// no shell reads those, which is why rule 1 gives them to the app.
+    /// Rule 4: a command enabled while it can do nothing still eats its
+    /// key, and the program in the terminal never sees it — Ctrl+1 with one
+    /// tab. In states where navigation has nowhere to go, every enabled app
+    /// command whose key a terminal program can read must change something
+    /// when run. Alt keys too: an Alt key the app has no use for at the
+    /// moment is the program's Meta key (Emacs's M-g with nothing searched).
     @Test func noCommandHoldsAShellKeyWhileItCanDoNothing() throws {
         // Hooks act outside the model, so the model cannot see whether they
         // did anything; these do (font size, the Settings window) — zoom
         // whenever the condition Settings installs with it says so.
-        let alwaysUseful: Set<CommandID> = [.zoomIn, .zoomOut, .zoomReset, .settings]
+        // The palette, a new window and Quit always act; Find… always opens
+        // a bar; Next Agent's hook carries its own condition, from the agent
+        // monitor, which these hooks stand in for.
+        let alwaysUseful: Set<CommandID> = [
+            .zoomIn, .zoomOut, .zoomReset, .settings, .commandPalette, .newWindow, .quit, .find,
+            .nextAgentNeedingAttention,
+        ]
         let states: [(String, (Workspace) -> Void)] = [
             ("an empty window", { _ in }),
             ("one pane", { $0.newProject() }),
@@ -201,12 +238,8 @@ struct CommandTableTests {
                 workspace.tab?.focusPrevious()
             }),
         ]
-        let shellCommands = Command.commands(in: .app).filter { command in
-            command.accelerators.compactMap(Accelerator.init).contains {
-                !$0.modifiers.isSuperset(of: [.control, .shift])
-            }
-        }
-        #expect(shellCommands.contains { $0.id == .focusPane(.left) }, "the rule covers Alt+arrows")
+        let shellCommands = Command.commands(in: .app).filter { !$0.accelerators.isEmpty }
+        #expect(shellCommands.contains { $0.id == .selectTab(1) }, "the rule covers Ctrl+digits")
 
         for (name, build) in states {
             for command in shellCommands {
@@ -279,8 +312,8 @@ struct CommandTableTests {
         #expect(command?.isEnabled(in: workspace) == false)
     }
 
-    /// Ctrl+Minus at the smallest size is ^_, readline's undo, and must
-    /// reach the shell; the same for Zoom In at the largest and Actual Size
+    /// Alt+minus at the smallest size is ESC -, readline's negative
+    /// argument, and must reach the shell; the same for Zoom In at the largest and Actual Size
     /// at the default. The conditions are the ones Settings installs.
     @Test func zoomAtItsLimitsLetsTheKeyThrough() throws {
         let temporary = TemporaryPaths()
@@ -422,8 +455,8 @@ struct Accelerator: Hashable, CustomStringConvertible {
     private var isArrow: Bool { ["Left", "Right", "Up", "Down"].contains(key) }
 
     /// Keys that type a control character with Ctrl alone. Ctrl+minus also
-    /// sends ^_ in some terminals; the table takes it for font zoom as GNOME
-    /// Terminal does, since Ctrl+/ sends the same undo.
+    /// sends ^_ in some terminals, but is left off: zoom is Alt+minus, and
+    /// the table binds no Ctrl+minus.
     private static let controlCharacterKeys: Set<String> = [
         "bracketleft", "bracketright", "backslash", "slash", "space", "at", "asciicircum", "underscore",
     ]
@@ -437,8 +470,11 @@ struct Accelerator: Hashable, CustomStringConvertible {
         if only == [.control] && (isLetter || Self.controlCharacterKeys.contains(key)) {
             return "a control character"
         }
-        if (only == [.alt] || only == [.alt, .shift]) && isLetter { return "Meta, which readline and Emacs use" }
-        if only == [.control, .alt] && isLetter && !["t", "d"].contains(key) { return "Ctrl+Meta" }
+        // Alt+letter, and Ctrl+Alt+letter, are the shell's Meta keys, and
+        // the app's by design: Alt is ⌘ (`Command`).
+        if (only == [.alt] || only == [.alt, .shift]) && ["Tab", "ISO_Left_Tab", "grave", "space"].contains(key) {
+            return "GNOME's window switcher and window menu"
+        }
         if only == [.control, .shift] && key == "u" { return "GTK's Unicode input" }
         if only == [.control, .alt] && (isArrow || key == "t" || key == "d" || key == "Tab") {
             return "GNOME's workspace and launcher keys"

@@ -107,14 +107,13 @@ extension ShellCheck {
         let next = project.openFile("\(directory)/next.config.js")
         let manifest = project.openFile("\(directory)/Package.swift")
         try await until("the file tabs' icons") { [self] in
-            tabIcon(showing: next, in: project) == texture(next.path, 16)
-                && tabIcon(showing: manifest, in: project) == texture(manifest.path, 16)
+            tabIcon(showing: next, in: project) == texture(next.path, 14)
+                && tabIcon(showing: manifest, in: project) == texture(manifest.path, 14)
         }
         expect(true, "a file's tab shows the file's own icon")
-        let terminalIcon = try unwrap(tabPage(of: tab, in: project).flatMap(adw_tab_page_get_icon), "the terminal tab's icon")
-        expect(terminal_object_is_a(UnsafeMutableRawPointer(terminalIcon), g_themed_icon_get_type()) != 0,
-               "and a terminal's tab keeps the terminal symbol")
-        try await expectAppearanceSwapsLightVariant(scale: scale, size: 16) { [self] in
+        let terminalIcon = try unwrap(window.tabs.stripTab(tab.id)?.icon, "the terminal tab's icon")
+        expect(iconName(of: terminalIcon) == "utilities-terminal-symbolic", "and a terminal's tab keeps the terminal symbol")
+        try await expectAppearanceSwapsLightVariant(scale: scale, size: 14) { [self] in
             tabIcon(showing: next, in: project)
         }
         let side = project.openFileToSide("\(directory)/src/main.rs")
@@ -138,7 +137,7 @@ extension ShellCheck {
             project.select(tabID: tab.id)
             try await placeAndFocusWindow()
             try await untilGTKFocus(on: tab)
-            input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+            input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.altL])
             try await until("the palette") { [self] in paletteWindow() != nil }
             let palette = try unwrap(paletteWindow(), "the palette's window")
             let xid = try unwrap(xid(of: palette), "the palette's X window")
@@ -248,18 +247,12 @@ extension ShellCheck {
         gtk_image_get_icon_name(terminal_gtk_image(image)).map { String(cString: $0) }
     }
 
-    /// The page of the tab of `project` whose focused content is `file`.
+    /// The picture on the strip's tab of `project` whose focused content is
+    /// `file`.
     private func tabIcon(showing file: FileTab, in project: Project) -> OpaquePointer? {
-        project.tabs.first { $0.focusedContent?.id == file.id }
-            .flatMap { tabPage(of: $0, in: project) }
-            .flatMap(adw_tab_page_get_icon)
-    }
-
-    private func tabPage(of tab: PaneTab, in project: Project) -> OpaquePointer? {
         guard workspace.selectedProject === project,
-              let view = adw_tab_bar_get_view(terminal_gtk_adw_tab_bar(UnsafeMutableRawPointer(window.tabs.tabBar))),
-              let index = project.tabs.firstIndex(where: { $0 === tab }), index < adw_tab_view_get_n_pages(view)
-        else { return nil }
-        return adw_tab_view_get_nth_page(view, Int32(index))
+              let tab = project.tabs.first(where: { $0.focusedContent?.id == file.id }),
+              let icon = window.tabs.stripTab(tab.id)?.icon else { return nil }
+        return paintable(of: icon)
     }
 }

@@ -83,7 +83,7 @@ package struct AgentLocations {
 ///   filled in here from the monitor, which tells it of every change: badges
 ///   by session, and a roster of that window's agents, as macOS's is per
 ///   window.
-/// - Ctrl+Shift+A (`next-agent-attention`) reveals the next blocked agent,
+/// - Shift+Alt+A (`next-agent-attention`) reveals the next blocked agent,
 ///   then the next unseen completion, across every window in window order —
 ///   raising the window it is in; enabled only while one needs attention,
 ///   so otherwise the key reaches the terminal. macOS cycles within the key
@@ -151,7 +151,7 @@ package final class AppAgents {
 
         subscriptions.append(monitor.objectWillChange.sink { [weak self, weak shell] _ in
             self?.sources.forEach { $0.source?.changed() }
-            // Whether Ctrl+Shift+A acts changes with the agents, not the
+            // Whether Shift+Alt+A acts changes with the agents, not the
             // workspace: after the change, once per burst.
             guard let self, !self.actionsRefreshPending else { return }
             self.actionsRefreshPending = true
@@ -187,7 +187,7 @@ package final class AppAgents {
         monitor.start()
     }
 
-    /// A window opened: its Ctrl+Shift+A, and its views' source.
+    /// A window opened: its Shift+Alt+A, and its views' source.
     func attach(_ window: AppWindow) {
         window.workspace.setHook(
             { [weak monitor] _ in monitor?.focusNextAttention() },

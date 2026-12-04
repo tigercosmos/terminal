@@ -389,7 +389,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
   },
   {
     q: 'Does it run on Linux?',
-    a: 'Yes — Terminal runs on macOS and on Linux. On Linux it supports Ubuntu 22.04 with X11: install the .deb attached to each release with sudo apt install ./<file>.deb, or build from source. A second, native frontend in Swift on GTK 4 and libadwaita shares the Mac app\'s core and its Alacritty bridge, so projects, splits, the panels, the editor, the browser pane and the terminal command all work there. Other distributions and Wayland are untested, and Alacritty is the only backend. To build it, the README lists the packages to install; make run builds and starts it, and make install puts it under ~/.local without root.',
+    a: 'Yes — Terminal runs on macOS and on Linux. On Linux it supports Ubuntu 22.04 with X11: install the .deb attached to each release with sudo apt install ./<file>.deb, or build from source. A second, native frontend in Swift on GTK 4 and libadwaita shares the Mac app\'s core and its Alacritty bridge, so projects, splits, the panels, the editor, the browser pane and the terminal command all work there, with the Mac\'s shortcuts — Alt for Cmd, Ctrl for Opt. Other distributions and Wayland are untested, and Alacritty is the only backend. To build it, the README lists the packages to install; make run builds and starts it, and make install puts it under ~/.local without root.',
   },
   {
     q: 'What makes it "for AI-driven development"?',
@@ -545,6 +545,10 @@ function Home() {
             <DefinitionRow key={row.name} {...row} />
           ))}
         </ul>
+        <p className="text-muted-foreground">
+          On Linux the keys are the same, with Alt for Cmd and Ctrl for Opt: Alt+T opens a session, Ctrl+Alt+arrows
+          move focus between panes. Resizing panes, Ctrl+Cmd+arrows on a Mac, is Shift+Alt+arrows there.
+        </p>
       </section>
 
       <section className="flex flex-col gap-3.5">

@@ -442,9 +442,9 @@ final class PaneSteps: TerminalPaneDelegate {
         let (copyAction, pasteAction) = (pane.copyAction, pane.pasteAction)
         pane.copyAction = { copies += 1 }
         pane.pasteAction = { pastes += 1 }
-        expect(press(GDK_KEY_C, control | shift) && copies == 1, "Ctrl+Shift+C calls the copy action")
-        expect(press(GDK_KEY_c, control | shift) && copies == 2, "Ctrl+Shift+c (CapsLock) is the same shortcut")
-        expect(press(GDK_KEY_V, control | shift) && pastes == 1, "Ctrl+Shift+V calls the paste action")
+        expect(press(GDK_KEY_c, alt) && copies == 1, "Alt+C calls the copy action")
+        expect(press(GDK_KEY_C, alt) && copies == 2, "Alt+C with CapsLock is the same shortcut")
+        expect(press(GDK_KEY_v, alt) && pastes == 1, "Alt+V calls the paste action")
         pane.copyAction = copyAction
         pane.pasteAction = pasteAction
         type("echo AFTER-SHORTCUTS")
@@ -462,24 +462,24 @@ final class PaneSteps: TerminalPaneDelegate {
         let jumps = viewportJumps
         expect(session.displayOffset == 0, "the view starts at the live bottom")
 
-        expect(press(GDK_KEY_Page_Up, shift), "Shift+PageUp is a shortcut")
+        expect(press(GDK_KEY_Page_Up, alt), "Alt+PageUp is a shortcut")
         try await until("a frame scrolled back a page") { [self] in frames.last?.displayOffset == rows }
-        expect(session.displayOffset == rows, "Shift+PageUp scrolled back one page (\(rows) rows)")
+        expect(session.displayOffset == rows, "Alt+PageUp scrolled back one page (\(rows) rows)")
         let scrolled = await capture()
         verify(scrolled, "scrolled back")
         expect(scrolled.grid?.displayOffset == rows, "the drawn grid is the scrolled-back one")
 
-        press(GDK_KEY_Page_Down, shift)
-        expect(session.displayOffset == 0, "Shift+PageDown scrolled forward a page")
-        press(GDK_KEY_Home, shift)
+        press(GDK_KEY_Page_Down, alt)
+        expect(session.displayOffset == 0, "Alt+PageDown scrolled forward a page")
+        press(GDK_KEY_Home, alt)
         let history = session.scrollbackLineCount
-        expect(history > 0 && session.displayOffset == history, "Shift+Home went to the top (\(session.displayOffset) of \(history))")
+        expect(history > 0 && session.displayOffset == history, "Alt+Home went to the top (\(session.displayOffset) of \(history))")
         try await until("a frame at the top") { [self] in frames.last?.displayOffset == history }
-        press(GDK_KEY_End, shift)
-        expect(session.displayOffset == 0, "Shift+End came back to the live bottom")
+        press(GDK_KEY_End, alt)
+        expect(session.displayOffset == 0, "Alt+End came back to the live bottom")
         expect(viewportJumps == jumps + 4, "each jump told the pointer layer (\(viewportJumps - jumps))")
 
-        press(GDK_KEY_Page_Up, shift)
+        press(GDK_KEY_Page_Up, alt)
         pane.commitText("x")
         expect(session.displayOffset == 0, "typing returns the view to the live bottom")
         expect(viewportJumps == jumps + 6, "and tells the pointer layer, as a jump (\(viewportJumps - jumps - 5))")
@@ -724,7 +724,7 @@ final class PaneSteps: TerminalPaneDelegate {
         try await until("the image to scroll away") { [self] in lines.contains("IMGLINE-\(rows + 5)") && atPrompt() }
         expect(placements().isEmpty, "scrolled out of the viewport, the image is not drawn")
         verify(await capture(), "with the image scrolled away")
-        press(GDK_KEY_Home, shift)
+        press(GDK_KEY_Home, alt)
         let history = session.scrollbackLineCount
         try await until("a frame at the top") { [self] in frames.last?.displayOffset == history }
         try await untilDrawn("scrolled back")
@@ -743,7 +743,7 @@ final class PaneSteps: TerminalPaneDelegate {
         try await untilDrawn("larger font")
         judge(await capture(), "larger font")
         pane.font = font
-        press(GDK_KEY_End, shift)
+        press(GDK_KEY_End, alt)
         type("printf '\\033_Ga=d,d=A,q=2\\033\\\\'; clear")
         try await until("the images gone and the screen cleared") { [self] in
             lines.first == "$" && placements().isEmpty && session.displayOffset == 0

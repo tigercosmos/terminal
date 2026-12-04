@@ -452,7 +452,7 @@ struct ProjectSidebarViewTests {
         let first = workspace.projects[0]
         let row = try #require(sidebar.row(for: first.id))
 
-        #expect(labelText(row.hintLabel) == ActionTable.label(forAccel: "<Control><Alt>1"))
+        #expect(labelText(row.hintLabel) == ActionTable.label(forAccel: "<Alt>1"))
         #expect(gtk_widget_get_visible(row.unsavedMark) == 0)
 
         // The hover close button closes the project.

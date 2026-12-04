@@ -9,16 +9,16 @@ import Foundation
 import GtkInterop
 import WorkspaceModel
 
-nonisolated(unsafe) private var lastPress: (x: Int, y: Int)?
-
 extension ShellCheck {
     /// The tab strip's macOS features, by real input in a project of the
     /// step's own, closed at the end so the steps after find the workspace
-    /// as before: a split tab's pane count, a tab dragged off the strip and
-    /// dropped on a pane to merge into its split — its terminal still
-    /// running — and the drags that must change nothing; a file tab's
-    /// Reveal in File Manager and Copy Absolute Path; and the Ctrl+Tab
-    /// switcher's cards, with a live terminal's text on its tile.
+    /// as before: a split tab's pane count; a click selecting a tab; a tab
+    /// dragged along the strip reordering it; Rename… from its menu, typed
+    /// into the field in the tab; a tab dragged off the strip and dropped
+    /// on a pane to merge into its split — its terminal still running — and
+    /// the drop that must change nothing; a file tab's Reveal in File
+    /// Manager and Copy Absolute Path; and the Ctrl+Tab switcher's cards,
+    /// with a live terminal's text on its tile.
     func tabFeatures() async throws {
         let input = try unwrap(input, "the injector")
         let home = try unwrap(workspace.selectedProject, "the selected project")
@@ -53,7 +53,7 @@ extension ShellCheck {
         // the same directory share a title.
         first.rename(to: "alpha")
 
-        // A split tab: its strip title carries the count.
+        // A split tab: its strip tab carries the count.
         activate("new-session")
         try await until("a second tab") { project.tabs.count == 2 }
         let second = try unwrap(project.selectedTab, "the second tab")
@@ -65,11 +65,11 @@ extension ShellCheck {
         let target = try unwrap(second.allPanes.last, "the right pane")
         try await untilPrompt(session(in: target), "the right pane's prompt")
         try await until("the strip to count the split's panes") { [self] in
-            stripTitle(of: second, in: project)?.hasSuffix("\u{25EB}\u{2009}2") == true
+            window.tabs.stripTab(second.id)?.paneCount == 2
         }
         expect(
-            stripTitle(of: first, in: project)?.contains("\u{25EB}") == false,
-            "a split tab's strip title ends with the pane count (\(stripTitle(of: second, in: project) ?? "")); a single pane's has none"
+            window.tabs.stripTab(first.id)?.paneCount == 1 && stripTitle(of: second, in: project) == "beta",
+            "a split tab shows its pane count beside its title; a single pane's shows none"
         )
 
         // A third tab to drag, its terminal in the middle of something.
@@ -82,11 +82,66 @@ extension ShellCheck {
         try await run("echo DRAGGED-$((40+2))", in: dragged, expecting: "DRAGGED-42")
         let draggedPID = try unwrap(surface(dragged)?.childPID, "its shell")
         let draggedWidget = try unwrap(surface(dragged)?.pane.drawingArea, "its terminal widget")
+        try await until("the strip to show the three") { [self] in stripMatchesModel(project) }
+        try await shoot("tab-strip")
 
-        activate("select-tab-2")
-        try await until("the split tab") { project.selectedTabID == second.id }
+        // A click on a tab selects it.
+        try await placeAndFocusWindow()
+        try await clickTab(second, in: project, input: input)
+        try await until("a click to select the split tab") { project.selectedTabID == second.id }
         try await untilGTKFocus(on: second)
+        expect(true, "a click on a tab selects it")
         try await shoot("tab-pane-count")
+
+        // Dragged along the strip, a tab takes the place of each tab the
+        // pointer crosses; the selection stays where it was.
+        let alphaStart = try unwrap(rootCenter(of: try unwrap(stripLabel(of: first, in: project), "alpha")), "alpha")
+        let gammaCenter = try unwrap(rootCenter(of: try unwrap(stripLabel(of: third, in: project), "gamma")), "gamma")
+        try await dragAlongStrip(from: alphaStart, to: (gammaCenter.x + 30, gammaCenter.y), input: input)
+        try await until("alpha to move to the end") { project.tabs.map(\.id) == [second.id, third.id, first.id] }
+        try await until("the strip to follow") { [self] in stripMatchesModel(project) }
+        expect(project.selectedTabID == second.id, "a tab dragged along the strip reorders it, and the selection stays")
+        let alphaNow = try unwrap(rootCenter(of: try unwrap(stripLabel(of: first, in: project), "alpha")), "alpha")
+        let betaNow = try unwrap(rootCenter(of: try unwrap(stripLabel(of: second, in: project), "beta")), "beta")
+        try await dragAlongStrip(from: alphaNow, to: (betaNow.x - 40, betaNow.y), input: input)
+        try await until("alpha back at the start") { project.tabs.map(\.id) == [first.id, second.id, third.id] }
+        try await until("the strip to follow") { [self] in stripMatchesModel(project) }
+        expect(true, "and dragged back, it returns to the start")
+
+        // Rename… from the tab's menu: the field takes the title's place in
+        // the tab, holding the name, and the keyboard.
+        try await openTabMenu(on: third, in: project, input: input)
+        try await chooseMenuItem("Rename…", input: input)
+        try await until("the rename field in the tab") { [self] in window.tabs.stripTab(third.id)?.isRenaming == true }
+        do {
+            try await until("the keyboard in the field") { [self] in
+                window.tabs.stripTab(third.id).map { isFocus(inside: $0.renameField) } == true
+            }
+        } catch {
+            let focus = focusedWidget().map { String(cString: terminal_object_type_name(UnsafeMutableRawPointer($0))) }
+            throw CheckFailure("\(error); the focus is on \(focus ?? "nothing"), the window active: \(gtk_window_is_active(window.window))")
+        }
+        expect(true, "Rename… puts a field holding the keyboard in the tab itself")
+        try await shoot("tab-rename-field", focus: false)
+        input.type("delta")
+        input.tap(Keysym.returnKey)
+        try await until("the new name") { third.customName == "delta" }
+        try await until("the strip to show it") { [self] in
+            stripTitle(of: third, in: project) == "delta" && window.tabs.stripTab(third.id)?.isRenaming == false
+        }
+        expect(true, "typing a name and Return renames the tab")
+        // The content area, below the header the strip sits in.
+        try await until("the keyboard back in the terminal") { [self] in isFocus(inside: window.tabs.widget) }
+        expect(true, "and the keyboard goes back to the shown tab")
+        // Escape leaves the name as it was.
+        try await openTabMenu(on: third, in: project, input: input)
+        try await chooseMenuItem("Rename…", input: input)
+        try await until("the rename field again") { [self] in window.tabs.stripTab(third.id)?.isRenaming == true }
+        input.type("nope")
+        input.tap(Keysym.escape)
+        try await until("the field to go") { [self] in window.tabs.stripTab(third.id)?.isRenaming == false }
+        expect(third.customName == "delta", "Escape leaves the name as it was")
+        third.rename(to: "gamma")
 
         // Where the drags go: the right half of the split's right pane, and
         // the sidebar, where nothing takes a tab.
@@ -98,31 +153,29 @@ extension ShellCheck {
         let sidebarPoint = try unwrap(rootCenter(of: window.sidebar.widget), "a point on the sidebar")
         let order = project.tabs.map(\.id)
 
-        // Dropped where nothing takes it: the sidebar. (Escape is not tried:
-        // XTest's key does not reach GTK's drag here — the strip's own
-        // return of a cancelled drag is the unit tests'.)
+        // Dropped where nothing takes it: the sidebar.
         let again = try unwrap(rootCenter(of: try unwrap(stripLabel(of: first, in: project), "the first tab")), "it")
         try await dragTab(from: again, to: sidebarPoint, input: input) {
-            try await self.untilPulledOut(2)
+            self.expect(
+                self.window.tabs.stripTab(first.id).map { gtk_widget_has_css_class($0.widget, "dragging") != 0 } == true,
+                "a tab being dragged dims in the strip"
+            )
         }
-        try await until("the tab to come back") { [self] in tabBarPageCount() == 3 }
         await settle(0.3)
         expect(
-            project.tabs.map(\.id) == order && second.allPanes.count == 2 && stripMatchesModel(project),
-            "a tab dropped where nothing takes it comes back where it was, once"
+            project.tabs.map(\.id) == order && second.allPanes.count == 2 && stripMatchesModel(project)
+                && project.selectedTabID == second.id,
+            "a tab dropped where nothing takes it stays where it was"
         )
 
         // Press on the third tab, pull it down out of the strip, and over
         // the right half of the split's right pane.
-        activate("select-tab-2")
-        try await until("the split tab") { project.selectedTabID == second.id }
         try await placeAndFocusWindow()
         let start = try unwrap(rootCenter(of: try unwrap(stripLabel(of: third, in: project), "the third tab")), "it")
         try await dragTab(from: start, to: drop, input: input) {
-            try await self.untilPulledOut(2)
             self.expect(
                 project.selectedTabID == second.id,
-                "while a tab is pulled out of the strip, the tab that was showing shows, to drop it on"
+                "while a tab is dragged, the tab that was showing shows, to drop it on"
             )
             try await self.until("the drop zone to highlight") { [self] in dropHighlightShown() }
             self.expect(true, "over a pane, the half it would split highlights")
@@ -141,16 +194,13 @@ extension ShellCheck {
             "on the right of the pane it was dropped on, the edge the pointer was nearest"
         )
         try await until("the strip to follow") { [self] in
-            tabBarPageCount() == 2 && stripTitle(of: second, in: project)?.hasSuffix("\u{25EB}\u{2009}3") == true
+            tabBarPageCount() == 2 && window.tabs.stripTab(second.id)?.paneCount == 3
         }
         expect(
             surface(dragged)?.pane.drawingArea == draggedWidget && surface(dragged)?.childPID == draggedPID
                 && kill(draggedPID, 0) == 0,
             "the same terminal widget moved across, its shell still running (pid \(draggedPID))"
         )
-        // libadwaita still asks for a window for the dragged page, which is
-        // parked and unparked a turn later (`ProjectPages`): the terminal
-        // must still draw once that has run, not only hold its text.
         await settle(0.3)
         let framesBefore = surface(dragged)?.pane.statistics.framesDrawn ?? 0
         try await run("echo STILL-$((6*7))", in: dragged, expecting: "STILL-42")
@@ -160,21 +210,43 @@ extension ShellCheck {
         }
         expect(
             surface(dragged)?.childPID == draggedPID && gtk_widget_get_mapped(draggedWidget) != 0,
-            "and draws it, mapped in its new tab, with the same shell (pid \(draggedPID)) after the parked page went"
+            "and draws it, mapped in its new tab, with the same shell (pid \(draggedPID))"
         )
         try await shoot("tab-merged")
 
         // The strip still answers the pointer after the drop.
-        let firstLabel = try unwrap(stripLabel(of: first, in: project), "the first tab in the strip")
-        let firstCenter = try unwrap(rootCenter(of: firstLabel), "a point on the first tab")
-        input.move(toRootX: firstCenter.x, y: firstCenter.y)
-        await settle(0.1)
-        input.click(1)
+        try await clickTab(first, in: project, input: input)
         try await until("a click to select the first tab") { project.selectedTabID == first.id }
         expect(true, "after the merge, a click on a tab selects it")
 
         try await fileTabMenu(in: project, input: input)
         try await switcherCards(in: project, merged: second, input: input)
+    }
+
+    private func clickTab(_ tab: PaneTab, in project: Project, input: NestedInput) async throws {
+        let label = try unwrap(stripLabel(of: tab, in: project), "\(tab.customName ?? "the") tab in the strip")
+        let point = try unwrap(rootCenter(of: label), "a point on it")
+        input.move(toRootX: point.x, y: point.y)
+        await settle(0.1)
+        input.click(1)
+    }
+
+    private func openTabMenu(on tab: PaneTab, in project: Project, input: NestedInput) async throws {
+        try await placeAndFocusWindow()
+        let label = try unwrap(stripLabel(of: tab, in: project), "the tab in the strip")
+        let point = try unwrap(rootCenter(of: label), "a point on it")
+        input.move(toRootX: point.x, y: point.y)
+        await settle(0.1)
+        input.click(3)
+    }
+
+    private func chooseMenuItem(_ item: String, input: NestedInput) async throws {
+        try await until("the tab menu") { [self] in menuItem(item) != nil }
+        let entry = try unwrap(menuItem(item), "\(item) in the menu")
+        let at = try unwrap(rootCenter(of: entry), "a point on it")
+        input.move(toRootX: at.x, y: at.y)
+        await settle(0.1)
+        input.click(1)
     }
 
     /// Right-click on a file tab: Reveal in File Manager selects it in its
@@ -186,6 +258,7 @@ extension ShellCheck {
         _ = project.openFile(path)
         try await until("the file's tab") { project.selectedTab?.focusedContent?.isFile == true }
         let fileTab = try unwrap(project.selectedTab, "the file's tab")
+        try await until("the file's tab in the strip") { [self] in stripLabel(of: fileTab, in: project) != nil }
 
         for (item, check) in [
             // The menu's English labels: the check runs in English.
@@ -239,39 +312,17 @@ extension ShellCheck {
 
     // MARK: - Driving a tab drag
 
-    /// Waits for a tab to have left the strip, saying where things stand
-    /// when it does not.
-    private func untilPulledOut(_ pages: Int) async throws {
-        do {
-            try await until("the tab to leave the strip") { [self] in tabBarPageCount() == pages }
-        } catch {
-            let position = xid(of: window.window).flatMap { xid in input.map { $0.rootPosition(of: xid) } }
-            var chain: [String] = []
-            var picked = lastPress.flatMap { gtk_widget_pick(window.widget, Double($0.x), Double($0.y), GTK_PICK_DEFAULT) }
-            while let widget = picked, chain.count < 6 {
-                chain.append(String(cString: terminal_object_type_name(UnsafeMutableRawPointer(widget))))
-                picked = gtk_widget_get_parent(widget)
-            }
-            throw CheckFailure(
-                "\(error); the strip shows \(tabBarPageCount()) pages, selected \(String(describing: tabBarSelectedIndex())), "
-                    + "the window is at \(String(describing: position)), the press at \(String(describing: lastPress)) on \(chain)"
-            )
-        }
-    }
-
     /// Presses at `start`, pulls the pointer down out of the strip and on
     /// to `end` in steps, as a hand would, runs `during` with the tab in
-    /// flight, and lets go unless `release` is false.
+    /// flight, and lets go.
     private func dragTab(
-        from start: (x: Int, y: Int), to end: (x: Int, y: Int), input: NestedInput, release: Bool = true,
+        from start: (x: Int, y: Int), to end: (x: Int, y: Int), input: NestedInput,
         during: () async throws -> Void
     ) async throws {
-        lastPress = start
         input.move(toRootX: start.x, y: start.y)
         await settle(0.1)
         input.button(1, down: true)
         await settle(0.1)
-        // Down first, past libadwaita's threshold, which starts the drag.
         for step in 1...6 {
             input.move(toRootX: start.x + step, y: start.y + step * 25)
             await settle(0.05)
@@ -288,11 +339,25 @@ extension ShellCheck {
             input.button(1, down: false)
             throw error
         }
-        if release {
-            input.button(1, down: false)
-            await settle(0.3)
-            await recrossWindow(input)
+        input.button(1, down: false)
+        await settle(0.3)
+    }
+
+    /// Presses at `start` and moves along the strip to `end` in small
+    /// steps, then lets go.
+    private func dragAlongStrip(from start: (x: Int, y: Int), to end: (x: Int, y: Int), input: NestedInput) async throws {
+        input.move(toRootX: start.x, y: start.y)
+        await settle(0.1)
+        input.button(1, down: true)
+        await settle(0.1)
+        let steps = max(8, abs(end.x - start.x) / 8)
+        for step in 1...steps {
+            input.move(toRootX: start.x + (end.x - start.x) * step / steps, y: start.y + (end.y - start.y) * step / steps)
+            await settle(0.03)
         }
+        await settle(0.2)
+        input.button(1, down: false)
+        await settle(0.3)
     }
 
     /// Takes the pointer out of the window and back in. A drag holds the
@@ -310,32 +375,29 @@ extension ShellCheck {
 
     // MARK: - Reading the tab widgets
 
-    /// The strip title of `tab`'s page, read from the tab view.
+    /// The title `tab`'s tab shows in the strip.
     func stripTitle(of tab: PaneTab, in project: Project) -> String? {
-        guard let view = adw_tab_bar_get_view(terminal_gtk_adw_tab_bar(UnsafeMutableRawPointer(window.tabs.tabBar))),
-              let index = project.tabs.firstIndex(where: { $0 === tab }), index < adw_tab_view_get_n_pages(view),
-              let page = adw_tab_view_get_nth_page(view, Int32(index)) else { return nil }
-        return adw_tab_page_get_title(page).map { String(cString: $0) }
+        guard workspace.selectedProject === project else { return nil }
+        return window.tabs.stripTab(tab.id)?.title
     }
 
     /// Whether the strip shows exactly the project's tabs, in its order:
-    /// a page per tab, each once, titled as the model names it.
+    /// a tab each, once, titled as the model names it.
     private func stripMatchesModel(_ project: Project) -> Bool {
-        guard let view = adw_tab_bar_get_view(terminal_gtk_adw_tab_bar(UnsafeMutableRawPointer(window.tabs.tabBar)))
-        else { return false }
-        let titles = (0..<adw_tab_view_get_n_pages(view)).compactMap {
-            adw_tab_view_get_nth_page(view, $0).flatMap { adw_tab_page_get_title($0) }.map { String(cString: $0) }
-        }
-        let names = project.tabs.map { $0.customName ?? "" }
-        return titles.count == names.count && zip(titles, names).allSatisfy { $0.hasPrefix($1) }
+        let shown = window.tabs.stripTabs
+        return shown.map(\.tabID) == project.tabs.map(\.id)
+            && zip(shown, project.tabs).allSatisfy { shown, tab in
+                // The title the model shows — a name, or the program's or
+                // the file's — or none yet, "Untitled".
+                tab.shownTitle.map { shown.title == $0 } ?? !shown.title.isEmpty
+            }
     }
 
     /// The label showing `tab`'s title in the strip.
     private func stripLabel(of tab: PaneTab, in project: Project) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let title = stripTitle(of: tab, in: project) else { return nil }
-        return descendants(of: window.tabs.tabBar, type: gtk_label_get_type()).first {
-            Self.labelText($0) == title && gtk_widget_get_mapped($0) != 0
-        }
+        guard workspace.selectedProject === project, let shown = window.tabs.stripTab(tab.id),
+              gtk_widget_get_mapped(shown.titleWidget) != 0 else { return nil }
+        return shown.titleWidget
     }
 
     private func dropHighlightShown() -> Bool {

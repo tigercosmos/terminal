@@ -41,7 +41,7 @@ extension ShellCheck {
 
         // New Window, from its key.
         expect(isActionEnabled("new-window"), "New Window is enabled")
-        input.tap(UInt(Character("n").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL, Keysym.altL])
+        input.tap(UInt(Character("n").asciiValue!), holding: [Keysym.shiftL, Keysym.altL])
         try await until("a second window") { shell.windows.count == 2 }
         let second = shell.windows[1]
         expect(shell.frontWindow === second, "the new window is the front one, from the moment it opens")
@@ -183,7 +183,7 @@ extension ShellCheck {
         for session in firstSessions { try await untilPrompt(session, "the first window's prompts", timeout: 15) }
         let kept = firstSessions.compactMap { surface($0)?.childPID }
 
-        input.tap(UInt(Character("n").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL, Keysym.altL])
+        input.tap(UInt(Character("n").asciiValue!), holding: [Keysym.shiftL, Keysym.altL])
         try await until("a second window") { shell.windows.count == 2 }
         let second = shell.windows[1]
         try await until("the second window to map") { gtk_widget_get_mapped(second.window.widget) != 0 }
@@ -229,7 +229,7 @@ extension ShellCheck {
     }
 
     /// The agent steps' stand-in Claude Code in the second window: its hooks
-    /// reach the app through that window's pane, and Ctrl+Shift+A from the
+    /// reach the app through that window's pane, and Shift+Alt+A from the
     /// first window goes to it, raising its window.
     private func agentInAnotherWindow(_ shell: AppShell, first: AppWindow, second: AppWindow) async throws {
         let monitor = try unwrap(shell.agents?.monitor, "the agent monitor")
@@ -260,9 +260,9 @@ extension ShellCheck {
         try await until("Next Agent Needing Attention in the first window") { [self] in
             shell.frontWindow === first && isActionEnabled("next-agent-attention")
         }
-        input?.tap(UInt(Character("a").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
-        try await until("Ctrl+Shift+A to reach the second window") { second.workspace.focusedSession === agent }
-        expect(true, "Ctrl+Shift+A in the first window goes to the blocked agent in the second, and presents it")
+        input?.tap(UInt(Character("a").asciiValue!), holding: [Keysym.shiftL, Keysym.altL])
+        try await until("Shift+Alt+A to reach the second window") { second.workspace.focusedSession === agent }
+        expect(true, "Shift+Alt+A in the first window goes to the blocked agent in the second, and presents it")
         // Whether a presented window takes the keyboard is a window
         // manager's to decide, and with none the X server may refuse a focus
         // change it finds older than its last — said, not failed. The
@@ -327,7 +327,7 @@ extension ShellCheck {
         expect(saved.count == 1, "the snapshot no longer holds the closed window (\(saved.count))")
     }
 
-    /// New Window, its one project closed, then Ctrl+Shift+W: the window
+    /// New Window, its one project closed, then Alt+W: the window
     /// closes and the app runs on.
     private func closePaneInAnEmptyWindow(_ shell: AppShell) async throws {
         let first = try unwrap(shell.windows.first, "the first window")
@@ -340,11 +340,11 @@ extension ShellCheck {
         try await until("no project in it") { empty.workspace.projects.isEmpty }
         shell.actions.refresh()
         expect(isActionEnabled("close-pane"), "Close Pane is enabled in a window with no project")
-        input?.tap(UInt(Character("w").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input?.tap(UInt(Character("w").asciiValue!), holding: [Keysym.altL])
         try await until("the empty window to close") { empty.window.isDestroyed }
         expect(
             !shell.isQuitting && shell.windows.count == 1 && !first.window.isDestroyed,
-            "with another window open, Ctrl+Shift+W there closes that window rather than quitting"
+            "with another window open, Alt+W there closes that window rather than quitting"
         )
     }
 

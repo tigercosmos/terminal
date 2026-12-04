@@ -74,7 +74,7 @@ public final class AgentMonitor: nonisolated ObservableObject {
     /// `workspace` alone.
     public var workspaces: @MainActor () -> [Workspace]
     /// The workspace of the window the user is in, whose focused pane is
-    /// the one being looked at (`isFocused`, and where Ctrl+Shift+A starts
+    /// the one being looked at (`isFocused`, and where Shift+Alt+A starts
     /// from). The default is `workspace`.
     public var activeWorkspace: @MainActor () -> Workspace?
 
@@ -191,7 +191,7 @@ public final class AgentMonitor: nonisolated ObservableObject {
         }
     }
 
-    /// The agent Ctrl+Shift+A goes to next: blocked agents first, then
+    /// The agent Shift+Alt+A goes to next: blocked agents first, then
     /// unseen completions, each in project, tab and split order; after the
     /// focused one when it is among them, else the first. Nil when none
     /// needs attention.
@@ -207,7 +207,7 @@ public final class AgentMonitor: nonisolated ObservableObject {
         return attention[0]
     }
 
-    /// Ctrl+Shift+A: reveals the next agent needing attention and, as an
+    /// Shift+Alt+A: reveals the next agent needing attention and, as an
     /// explicit focus, acknowledges its completion. Automation reads never
     /// come here.
     public func focusNextAttention() {

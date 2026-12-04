@@ -35,18 +35,19 @@ public struct TerminalPaneShortcut {
         self.action = action
     }
 
-    /// The defaults, and nothing else: Shift+PageUp/PageDown scroll a page,
-    /// Shift+Home/End jump to the top and bottom of the scrollback — the
-    /// Linux terminals' spelling of the macOS view's Command-Page Up and
-    /// friends — and Ctrl+Shift+C/V call the pane's copy and paste actions,
-    /// which are no-ops until clipboard handling is attached.
+    /// The defaults, and nothing else — the macOS view's, with Alt for ⌘:
+    /// Alt+PageUp/PageDown scroll a page, Alt+Home/End jump to the top and
+    /// bottom of the scrollback, and Alt+C/V/A call the pane's copy, paste
+    /// and select-all actions, which are no-ops until clipboard handling is
+    /// attached.
     public static let defaults: [TerminalPaneShortcut] = [
-        TerminalPaneShortcut(.key(.pageUp, .shift)) { $0.scrollPage(up: true) },
-        TerminalPaneShortcut(.key(.pageDown, .shift)) { $0.scrollPage(up: false) },
-        TerminalPaneShortcut(.key(.home, .shift)) { $0.scrollToTop() },
-        TerminalPaneShortcut(.key(.end, .shift)) { $0.scrollToBottom() },
-        TerminalPaneShortcut(.character("c", [.control, .shift])) { $0.copyAction() },
-        TerminalPaneShortcut(.character("v", [.control, .shift])) { $0.pasteAction() },
+        TerminalPaneShortcut(.key(.pageUp, .alt)) { $0.scrollPage(up: true) },
+        TerminalPaneShortcut(.key(.pageDown, .alt)) { $0.scrollPage(up: false) },
+        TerminalPaneShortcut(.key(.home, .alt)) { $0.scrollToTop() },
+        TerminalPaneShortcut(.key(.end, .alt)) { $0.scrollToBottom() },
+        TerminalPaneShortcut(.character("c", .alt)) { $0.copyAction() },
+        TerminalPaneShortcut(.character("v", .alt)) { $0.pasteAction() },
+        TerminalPaneShortcut(.character("a", .alt)) { $0.selectAllAction() },
     ]
 }
 

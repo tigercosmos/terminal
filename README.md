@@ -190,8 +190,12 @@ removes only the files that the install recorded.
    make run
    ```
 
-Most app shortcuts are Ctrl+Shift with a letter, so plain Ctrl keys reach the
-shell; the app menu shows each one. Alt+D and Shift+Alt+D split right and down.
+The shortcuts are the macOS app's, with Alt for Cmd and Ctrl for Opt: Alt+T
+opens a session, Alt+D and Shift+Alt+D split right and down, Alt+C and Alt+V
+copy and paste. The app menu shows each one. An Alt key the app uses is no
+longer the shell's Meta key; other Alt keys still reach the shell. GNOME
+switches workspaces with Ctrl+Alt+arrows, so free those keys in its keyboard
+settings to move between panes with them.
 Alacritty is the only terminal backend, and there is no updater.
 
 ## Contributing

@@ -74,6 +74,10 @@ public final class TerminalSession: nonisolated ObservableObject, nonisolated Id
     public private(set) var surface: (any TerminalPaneSurface)?
     /// Find state for the find bar. Exists while a surface does.
     public private(set) var find: TerminalFind?
+    /// Republishes whether `find` has a query, which turns Find Next (Alt+G)
+    /// on: only the change between empty and not, so typing a search does
+    /// not re-render every view of the workspace.
+    private var findQueryObservation: AnyCancellable?
 
     /// Called once when the process exits on its own (not after
     /// `terminate()`), so the owning project can drop the pane.
@@ -124,7 +128,10 @@ public final class TerminalSession: nonisolated ObservableObject, nonisolated Id
     /// passing all but focus and split requests on to `handle(_:)`.
     func attach(_ surface: any TerminalPaneSurface) {
         self.surface = surface
-        find = TerminalFind(surface: surface)
+        let find = TerminalFind(surface: surface)
+        self.find = find
+        findQueryObservation = find.$query.map(\.isEmpty).removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     /// Best-effort local directory: the shell's last report, else the

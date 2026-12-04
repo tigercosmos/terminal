@@ -366,10 +366,34 @@ struct WorkspaceTests {
         tab.resize(.up)
         #expect(abs((tab.layout.fraction(of: split.id) ?? 0) - PaneTab.minimumShare) < 0.0001)
 
+        #expect(tab.canEqualize)
         tab.equalize()
         #expect(tab.layout.fraction(of: split.id) == 0.5)
+        // Even already, so Equalize Panes has nothing to do and is off.
+        #expect(!tab.canEqualize)
         tab.setFraction(of: split.id, to: 0.99)
         #expect(abs((tab.layout.fraction(of: split.id) ?? 0) - 0.9) < 0.0001)
+    }
+
+    /// Find Next (Alt+G) is on in a terminal once it has a search, and the
+    /// workspace says so when the query starts or empties — the window
+    /// refreshes its commands on that — but not on every keystroke.
+    @Test func findNextFollowsTheTerminalsSearch() throws {
+        let (workspace, _) = makeWorkspace()
+        let find = try #require(workspace.focusedSession?.find)
+        let findNext = try #require(Command.named(.findNext))
+        #expect(!findNext.isEnabled(in: workspace))
+        var changes = 0
+        let watch = workspace.objectWillChange.sink { _ in changes += 1 }
+        defer { watch.cancel() }
+        find.query = "needle"
+        #expect(changes == 1)
+        #expect(findNext.isEnabled(in: workspace))
+        find.query = "needles"
+        #expect(changes == 1)
+        find.query = ""
+        #expect(changes == 2)
+        #expect(!findNext.isEnabled(in: workspace))
     }
 
     @Test func dragToSplitMovesAPaneWithinItsTab() throws {

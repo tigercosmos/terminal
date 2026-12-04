@@ -13,9 +13,9 @@ public struct ActionCommand {
     /// The action's name without its group prefix: `new-session`, installed
     /// as `app.new-session`. GIO allows ASCII letters, digits, `-` and `.`.
     public let name: String
-    /// Accelerators in `gtk_accelerator_parse` syntax: `<Control><Shift>t`,
-    /// `<Alt>1`. A bracket key lists both keyvals (`<Control><Shift>bracketright`
-    /// and `<Control><Shift>braceright`), so it works whatever the layout.
+    /// Accelerators in `gtk_accelerator_parse` syntax: `<Alt>t`,
+    /// `<Control>1`. A bracket key lists both keyvals (`<Shift><Alt>bracketright`
+    /// and `<Shift><Alt>braceright`), so it works whatever the layout.
     public let accels: [String]
     /// Whether the command can run now. Read by `ActionTable.refresh()` and
     /// again before every run.
@@ -40,12 +40,13 @@ public struct ActionCommand {
 /// - **Application** (`install(_:on:)`): actions on the `GtkApplication`
 ///   with `gtk_application_set_accels_for_action`. GTK runs these from a
 ///   capture-phase, global-scope controller on each window, so they fire
-///   *before* the focused terminal sees the key — a probe confirmed it. Only
-///   keys no shell or TUI needs belong here: the Ctrl+Shift scheme.
+///   *before* the focused terminal sees the key — a probe confirmed it. The
+///   app's keys belong here: the macOS ⌘ keys, with Alt for ⌘, which a
+///   shell then no longer sees as Meta.
 /// - **Local** (`installLocal(_:on:prefix:phase:)`): an action group on one
 ///   widget and a `GtkShortcutController` with local scope, so the keys work
-///   only while focus is inside that widget — the editor's plain Ctrl+S,
-///   the commit box's Ctrl+Return — and never reach a terminal elsewhere.
+///   only while focus is inside that widget — the editor's Alt+S,
+///   the commit box's Alt+Return — and never reach a terminal elsewhere.
 ///
 /// In both scopes a shortcut resolves to its action by name, and GTK treats a
 /// *disabled* action's shortcut as unhandled: the key carries on to the
@@ -106,7 +107,7 @@ public final class ActionTable {
     /// `phase` decides who sees the key first. `GTK_PHASE_BUBBLE` (the
     /// default) lets the focused child handle it and runs the shortcut only
     /// if it declines. `GTK_PHASE_CAPTURE` runs the shortcut first — what a
-    /// key the child would otherwise consume needs, such as Ctrl+Return in a
+    /// key the child would otherwise consume needs, such as Alt+Return in a
     /// `GtkTextView`, which inserts a newline.
     @discardableResult
     public static func installLocal(
@@ -277,7 +278,7 @@ extension ActionTable {
         return problems
     }
 
-    /// The accelerator as a user reads it — `Shift+Ctrl+T` — for the palette
+    /// The accelerator as a user reads it — `Shift+Alt+N` — for the palette
     /// and menus; nil when it does not parse.
     public static func label(forAccel accel: String) -> String? {
         var keyval: guint = 0

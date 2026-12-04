@@ -20,12 +20,13 @@ extension FilesPanel {
 
     /// The keys the panel binds itself, local to it: they mean something
     /// only with focus in the tree, and never reach a terminal. macOS has
-    /// none but the menu; these follow GNOME's file managers. Left and Right
+    /// none but the menu; these follow GNOME's file managers, with Alt for
+    /// their Ctrl as Alt is ⌘ throughout the app (`Command`). Left and Right
     /// (close and open a folder) are handled by the list's key controller
     /// (`connectTreeKeys`), since the list view binds them itself.
     public static let localShortcuts: [(action: String, accels: [String])] = [
-        ("open-side", ["<Control>Return"]),
-        ("copy-path", ["<Control>c"]),
+        ("open-side", ["<Alt>Return"]),
+        ("copy-path", ["<Alt>c"]),
         ("rename", ["F2"]),
         ("trash", ["Delete"]),
         ("menu", ["Menu", "<Shift>F10"]),

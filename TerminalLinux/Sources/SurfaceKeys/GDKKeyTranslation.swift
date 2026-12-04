@@ -31,7 +31,7 @@ public nonisolated struct TerminalKeyPress: Hashable, Sendable {
     /// Whether this press is the shortcut `character` with exactly
     /// `modifiers`, for an app shortcut table checked before the encoder.
     ///
-    /// Letters compare without case: Ctrl+Shift+C arrives as `C`, but as `c`
+    /// Letters compare without case: Shift+Alt+C arrives as `C`, but as `c`
     /// when CapsLock is on too, and both are the same shortcut. NumLock is a
     /// lock as well, so it is ignored on both sides.
     public func matches(_ character: Unicode.Scalar, modifiers: TerminalKeyModifiers) -> Bool {
@@ -137,7 +137,8 @@ public nonisolated enum GDKKeyTranslation {
     ///     first keyboard layout that types ASCII on it, at the same Shift
     ///     level, or 0. A caller that looks it up (with
     ///     `gdk_display_map_keycode`) makes Ctrl+C work on a Cyrillic or Greek
-    ///     layout, whose `С` has no control code. Used only with Control.
+    ///     layout, whose `С` has no control code. Used only with Control;
+    ///     `shortcutPress` uses it with Alt too.
     public static func translate(
         keyval: UInt32,
         state: UInt32,
@@ -158,11 +159,31 @@ public nonisolated enum GDKKeyTranslation {
         return TerminalKeyPress(key: key, modifiers: modifiers)
     }
 
+    /// The press as the pane's own shortcuts see it: `translate`'s, but a
+    /// non-ASCII letter typed with Alt is the ASCII letter of the same
+    /// hardware key, so Alt+C copies on a Cyrillic or Greek layout as it does
+    /// on a Latin one — the Mac's ⌘C works whatever the input source. What
+    /// the program is sent stays `translate`'s: Meta with the letter typed.
+    public static func shortcutPress(
+        keyval: UInt32,
+        state: UInt32,
+        unicode: UInt32,
+        asciiFallback: UInt32 = 0
+    ) -> TerminalKeyPress {
+        var press = translate(keyval: keyval, state: state, unicode: unicode, asciiFallback: asciiFallback)
+        if press.modifiers.contains(.alt),
+           case .character(let typed)? = press.key, !typed.isASCII,
+           let fallback = printable(asciiFallback), fallback.isASCII {
+            press.key = .character(fallback)
+        }
+        return press
+    }
+
     /// The whole decision for one `key-pressed` emission. See
     /// `TerminalKeyEncoder.disposition(for:modifiers:mode:isComposing:)`.
     ///
     /// The pane's handler checks its own shortcuts first (with
-    /// `translate(...)` and `TerminalKeyPress.matches`), then acts on this:
+    /// `shortcutPress(...)` and `TerminalKeyPress.matches`), then acts on this:
     /// `.send` writes and returns true; `.offerToInputMethod` calls
     /// `gtk_im_context_filter_keypress` and returns true if it did, else
     /// writes the fallback and returns true, else returns false. That order

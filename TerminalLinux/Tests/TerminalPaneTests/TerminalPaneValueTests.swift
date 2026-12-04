@@ -113,31 +113,38 @@ struct TerminalPaneValueTests {
         TerminalPaneShortcut.defaults.firstIndex { $0.trigger.matches(press) }
     }
 
-    @Test func defaultShortcutsAreExactlyTheSix() {
-        let shift = GDKKeyTranslation.ModifierBit.shift
-        let control = GDKKeyTranslation.ModifierBit.control
+    /// The Mac view's ⌘PageUp, ⌘PageDown, ⌘Home, ⌘End, ⌘C, ⌘V and ⌘A, with
+    /// Alt for ⌘.
+    @Test func defaultShortcutsAreExactlyTheSeven() {
+        let alt = GDKKeyTranslation.ModifierBit.alt
         typealias Keysym = GDKKeyTranslation.Keysym
-        #expect(TerminalPaneShortcut.defaults.count == 6)
-        #expect(matchingDefault(press(Keysym.pageUp, shift)) == 0)
-        #expect(matchingDefault(press(Keysym.pageDown, shift)) == 1)
-        #expect(matchingDefault(press(Keysym.home, shift)) == 2)
-        #expect(matchingDefault(press(Keysym.end, shift)) == 3)
-        #expect(matchingDefault(press(0x43, control | shift)) == 4) // C
-        #expect(matchingDefault(press(0x63, control | shift)) == 4) // c, CapsLock
-        #expect(matchingDefault(press(0x56, control | shift)) == 5) // V
+        #expect(TerminalPaneShortcut.defaults.count == 7)
+        #expect(matchingDefault(press(Keysym.pageUp, alt)) == 0)
+        #expect(matchingDefault(press(Keysym.pageDown, alt)) == 1)
+        #expect(matchingDefault(press(Keysym.home, alt)) == 2)
+        #expect(matchingDefault(press(Keysym.end, alt)) == 3)
+        #expect(matchingDefault(press(0x63, alt)) == 4) // c
+        #expect(matchingDefault(press(0x43, alt)) == 4) // C, CapsLock
+        #expect(matchingDefault(press(0x76, alt)) == 5) // v
+        #expect(matchingDefault(press(0x61, alt)) == 6) // a, Select All
+        // Shift+Alt+A is the app's Next Agent, not the pane's Select All.
+        #expect(matchingDefault(press(0x41, alt | GDKKeyTranslation.ModifierBit.shift)) == nil)
     }
 
     @Test func keysTheProgramNeedsAreNotShortcuts() {
         let shift = GDKKeyTranslation.ModifierBit.shift
         let control = GDKKeyTranslation.ModifierBit.control
         typealias Keysym = GDKKeyTranslation.Keysym
-        // Plain PageUp and Home belong to the program; Ctrl+C is ^C.
+        // Plain and Shift+PageUp and Home belong to the program; Ctrl+C is
+        // ^C, and Ctrl+Shift+C, the old Copy, is the program's too.
         #expect(matchingDefault(press(Keysym.pageUp, 0)) == nil)
+        #expect(matchingDefault(press(Keysym.pageUp, shift)) == nil)
         #expect(matchingDefault(press(Keysym.home, 0)) == nil)
         #expect(matchingDefault(press(0x63, control)) == nil)
         #expect(matchingDefault(press(0x76, control)) == nil)
-        // Ctrl+Shift+PageUp is not Shift+PageUp: modifiers match exactly.
-        #expect(matchingDefault(press(Keysym.pageUp, control | shift)) == nil)
+        #expect(matchingDefault(press(0x43, control | shift)) == nil)
+        // Alt+Shift+PageUp is not Alt+PageUp: modifiers match exactly.
+        #expect(matchingDefault(press(Keysym.pageUp, GDKKeyTranslation.ModifierBit.alt | shift)) == nil)
     }
 
     // MARK: - Keyboard layout fallback

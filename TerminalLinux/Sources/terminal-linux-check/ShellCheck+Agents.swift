@@ -16,7 +16,7 @@ import WorkspaceModel
 /// `claude`, which recognition takes for the CLI from its argv — reports
 /// what Claude Code's hooks would, through the same `terminal +agent
 /// _integration claude …` command, from inside its pane. The badges, the
-/// Agents section, the notification recorder, Ctrl+Shift+A with real keys
+/// Agents section, the notification recorder, Shift+Alt+A with real keys
 /// and the resume after a relaunch are checked against what it reported.
 ///
 /// Its agent files — Claude Code's registry and transcript — are written
@@ -104,7 +104,7 @@ extension ShellCheck {
             badgeTooltips(in: window.tabs.widget).contains("Agent working")
                 // The project's row and the Agents section's.
                 && badgeTooltips(in: window.sidebar.widget).filter({ $0 == "Agent working" }).count >= 2
-                && tabIndicator(of: project, tab: 0) == "emblem-synchronizing-symbolic"
+                && tabAgent(of: project, tab: 0)?.phase == .working
         }
         expect(true, "the pane header, the tab and the project row show the working badge")
         try await until("the Agents section's row") { [self] in
@@ -125,21 +125,20 @@ extension ShellCheck {
             badgeTooltips(in: window.tabs.widget).contains("Agent needs attention")
                 // The project's row and the Agents section's.
                 && badgeTooltips(in: window.sidebar.widget).filter({ $0 == "Agent needs attention" }).count >= 2
-                && tabIndicator(of: project, tab: 0) == "dialog-warning-symbolic"
-                && tabNeedsAttention(of: project, tab: 0)
+                && tabAgent(of: project, tab: 0)?.phase == .blocked
         }
-        expect(true, "the badges turn to the blocked capsule, and the tab asks for attention")
+        expect(true, "the badges, the tab's among them, turn to the blocked capsule")
         try await shoot("agents-blocked")
 
-        // Ctrl+Shift+A, from another project, with real keys.
+        // Shift+Alt+A, from another project, with real keys.
         workspace.select(projectID: other.id)
         try await until("the other project") { [self] in workspace.selectedProject === other }
         try await until("Next Agent Needing Attention to be enabled") { [self] in
             isActionEnabled("next-agent-attention")
         }
-        input?.tap(UInt(Character("a").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
-        try await until("Ctrl+Shift+A to reveal the agent") { [self] in workspace.focusedSession === agentSession }
-        expect(true, "Ctrl+Shift+A goes to the blocked agent in another project")
+        input?.tap(UInt(Character("a").asciiValue!), holding: [Keysym.shiftL, Keysym.altL])
+        try await until("Shift+Alt+A to reveal the agent") { [self] in workspace.focusedSession === agentSession }
+        expect(true, "Shift+Alt+A goes to the blocked agent in another project")
         expect(agentsMonitor.status(for: agentSession.id)?.phase == .blocked, "and a blocked agent stays blocked")
 
         // Done, unseen: the user looks away first.
@@ -152,16 +151,16 @@ extension ShellCheck {
         expect(recorder.notifications.last?.body == "claude finished", "its turn ending unseen posts “claude finished”")
         try await untilBadges("the done badges", project) { [self] in
             badgeTooltips(in: window.sidebar.widget).contains("Agent finished")
-                && tabIndicator(of: project, tab: 0) == "object-select-symbolic"
+                && tabAgent(of: project, tab: 0)?.phase == .done
         }
         expect(true, "the badges show it finished")
         try await shoot("agents-done")
         try await until("the key to be enabled again") { [self] in isActionEnabled("next-agent-attention") }
-        input?.tap(UInt(Character("a").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input?.tap(UInt(Character("a").asciiValue!), holding: [Keysym.shiftL, Keysym.altL])
         try await until("the completion to be seen", timeout: 5) {
             agentsMonitor.status(for: agentSession.id)?.phase == .idle
         }
-        expect(workspace.focusedSession === agentSession, "Ctrl+Shift+A acknowledges the completion it goes to")
+        expect(workspace.focusedSession === agentSession, "Shift+Alt+A acknowledges the completion it goes to")
         try await until("the key to be disabled with nothing needing attention") { [self] in
             !isActionEnabled("next-agent-attention")
         }
@@ -202,7 +201,7 @@ extension ShellCheck {
         } catch {
             throw CheckFailure(
                 "\(error): panes \(badgeTooltips(in: window.tabs.widget)), sidebar \(badgeTooltips(in: window.sidebar.widget)), "
-                    + "tab \(tabIndicator(of: project, tab: 0) ?? "none") attention \(tabNeedsAttention(of: project, tab: 0))"
+                    + "tab \(tabAgent(of: project, tab: 0).map { "\($0.phase)" } ?? "none")"
             )
         }
     }
@@ -225,27 +224,11 @@ extension ShellCheck {
         return found
     }
 
-    /// The tab's indicator icon, by name, through the tab view the strip
-    /// shows — the selected project's.
-    func tabIndicator(of project: Project, tab index: Int) -> String? {
-        guard workspace.selectedProject === project, let page = tabPage(index),
-              let icon = adw_tab_page_get_indicator_icon(page),
-              terminal_object_is_a(UnsafeMutableRawPointer(icon), g_themed_icon_get_type()) != 0,
-              let names = g_themed_icon_get_names(icon), let first = names[0]
-        else { return nil }
-        // The name it was made with; GIO adds fallbacks after it.
-        return String(cString: first)
-    }
-
-    func tabNeedsAttention(of project: Project, tab index: Int) -> Bool {
-        guard workspace.selectedProject === project, let page = tabPage(index) else { return false }
-        return adw_tab_page_get_needs_attention(page) != 0
-    }
-
-    private func tabPage(_ index: Int) -> OpaquePointer? {
-        guard let view = adw_tab_bar_get_view(OpaquePointer(window.tabs.tabBar)),
-              Int32(index) < adw_tab_view_get_n_pages(view)
-        else { return nil }
-        return adw_tab_view_get_nth_page(view, Int32(index))
+    /// The agent badge on the strip's tab at `index` — the selected
+    /// project's strip.
+    func tabAgent(of project: Project, tab index: Int) -> AgentBadgeState? {
+        let tabs = window.tabs.stripTabs
+        guard workspace.selectedProject === project, tabs.indices.contains(index) else { return nil }
+        return tabs[index].agent
     }
 }

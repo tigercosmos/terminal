@@ -67,8 +67,11 @@ extension ShellCheck {
         try await expectReached("Ctrl+W", letter("w"), holding: control, bytes: "17")
         try await expectReached("Ctrl+T", letter("t"), holding: control, bytes: "14")
         try await expectReached("Ctrl+N", letter("n"), holding: control, bytes: "0e")
-        try await expectReached("Alt+B", letter("b"), holding: alt, bytes: "1b62")
-        try await expectReached("Alt+F", letter("f"), holding: alt, bytes: "1b66")
+        // Alt is ⌘ for the app's own keys; an Alt+letter the Mac's ⌘ does
+        // not take is still the program's Meta key.
+        try await expectReached("Alt+U", letter("u"), holding: alt, bytes: "1b75")
+        try await expectReached("Alt+Y", letter("y"), holding: alt, bytes: "1b79")
+        try await expectReached("Ctrl+Shift+T, the old New Session", letter("t"), holding: control + [Keysym.shiftL], bytes: "14")
         try await expectReached("Tab", Keysym.tab, bytes: "09")
         try await expectReached("Shift+Tab", Keysym.tab, holding: [Keysym.shiftL], bytes: "1b5b5a")
         try await expectReached("F10", Keysym.f10, bytes: "1b5b32317e")
@@ -77,44 +80,44 @@ extension ShellCheck {
             "none of them changed the workspace"
         )
 
-        // Ctrl+PageDown / PageUp: the next and previous tab.
+        // Shift+Alt+] / [: the next and previous tab, the Mac's ⇧⌘] and ⇧⌘[.
+        let bracketRight: UInt = 0x5d
+        let bracketLeft: UInt = 0x5b
         var count = reads().count
-        input.tap(Keysym.pageDown, holding: control)
+        input.tap(bracketRight, holding: alt + [Keysym.shiftL])
         try await until("the next tab") { project.selectedTabID == project.tabs[1].id }
-        input.tap(Keysym.pageUp, holding: control)
+        input.tap(bracketLeft, holding: alt + [Keysym.shiftL])
         try await until("the previous tab") { project.selectedTabID == probeTab.id }
-        try await expectNothingSince(count, "Ctrl+PageDown and Ctrl+PageUp switch tabs")
+        try await expectNothingSince(count, "Shift+Alt+] and Shift+Alt+[ switch tabs")
 
-        // Ctrl+Shift+T opens a tab; Ctrl+Shift+W closes it; Alt+1 selects
-        // the first tab.
+        // Alt+T opens a tab; Alt+W closes it; Ctrl+1 selects the first tab.
         count = reads().count
-        input.tap(letter("t"), holding: control + [Keysym.shiftL])
+        input.tap(letter("t"), holding: alt)
         try await until("a new tab") { project.tabs.count == tabs + 1 }
         try await untilPrompt(project.selectedSession, "the new tab's prompt")
-        input.tap(letter("w"), holding: control + [Keysym.shiftL])
+        input.tap(letter("w"), holding: alt)
         try await until("the new tab to close") { project.tabs.count == tabs }
-        input.tap(letter("1"), holding: alt)
+        input.tap(letter("1"), holding: control)
         try await until("the first tab") { project.selectedTabID == probeTab.id }
-        try await expectNothingSince(count, "Ctrl+Shift+T opens a tab, Ctrl+Shift+W closes it, Alt+1 selects tab 1")
+        try await expectNothingSince(count, "Alt+T opens a tab, Alt+W closes it, Ctrl+1 selects tab 1")
 
-        // Alt+D splits; Alt+arrows move focus; Ctrl+Shift+W closes the
-        // pane.
+        // Alt+D splits; Ctrl+Alt+arrows move focus; Alt+W closes the pane.
         count = reads().count
         let probePaneID = probeTab.focusedPaneID
         input.tap(letter("d"), holding: alt)
         try await until("a split") { probeTab.allPanes.count == 2 }
         try await untilPrompt(workspace.focusedSession, "the new pane's prompt")
         let newPaneID = probeTab.focusedPaneID
-        input.tap(Keysym.left, holding: alt)
+        input.tap(Keysym.left, holding: control + alt)
         try await until("focus on the probe's pane") { probeTab.focusedPaneID == probePaneID }
         try await untilGTKFocus(on: probeTab)
-        input.tap(Keysym.right, holding: alt)
+        input.tap(Keysym.right, holding: control + alt)
         try await until("focus on the new pane") { probeTab.focusedPaneID == newPaneID }
         try await untilGTKFocus(on: probeTab)
-        input.tap(letter("w"), holding: control + [Keysym.shiftL])
+        input.tap(letter("w"), holding: alt)
         try await until("the new pane to close") { probeTab.allPanes.count == 1 }
         try await expectNothingSince(
-            count, "Alt+D splits, Alt+Left and Alt+Right move focus, Ctrl+Shift+W closes the pane"
+            count, "Alt+D splits, Ctrl+Alt+Left and Right move focus, Alt+W closes the pane"
         )
 
         // Shift+Alt+D splits downward.
@@ -122,7 +125,7 @@ extension ShellCheck {
         input.tap(letter("d"), holding: alt + [Keysym.shiftL])
         try await until("a split below") { probeTab.allPanes.count == 2 }
         try await untilPrompt(workspace.focusedSession, "the lower pane's prompt")
-        input.tap(letter("w"), holding: control + [Keysym.shiftL])
+        input.tap(letter("w"), holding: alt)
         try await until("the lower pane to close") { probeTab.allPanes.count == 1 }
         try await expectNothingSince(count, "Shift+Alt+D splits down and the program sees none of it")
 
@@ -141,9 +144,9 @@ extension ShellCheck {
         try await expectNothingSince(count, "Ctrl+Tab switches to the last tab and back")
 
         // Zoom Out at the smallest font size has nothing to do, so it is
-        // off and Ctrl+minus goes to the terminal rather than being eaten:
-        // the program reads US, readline's undo. One step above, the key
-        // zooms out, and the program sees nothing.
+        // off and Alt+minus goes to the terminal rather than being eaten:
+        // the program reads ESC -, readline's negative argument. One step
+        // above, the key zooms out, and the program sees nothing.
         //
         // A step before this one may have left its last click on the shell's
         // own interface (a tab, the toolbar), which sends the zoom keys to
@@ -162,20 +165,20 @@ extension ShellCheck {
         settings.fontSize = smallest
         try await until("Zoom Out to go off") { [self] in !isActionEnabled(zoomOut) }
         count = reads().count
-        input.tap(letter("-"), holding: control)
-        try await until("Ctrl+minus to reach the program") { reads().count > count }
+        input.tap(letter("-"), holding: alt)
+        try await until("Alt+minus to reach the program") { reads().count > count }
         expect(
-            Array(reads().dropFirst(count)) == ["1f"],
-            "at the smallest font size Zoom Out is off and Ctrl+minus reaches the program as US "
+            Array(reads().dropFirst(count)) == ["1b2d"],
+            "at the smallest font size Zoom Out is off and Alt+minus reaches the program as ESC - "
                 + "(read \(Array(reads().dropFirst(count))))"
         )
-        expect(settings.fontSize == smallest, "and Ctrl+minus leaves the font as it is")
+        expect(settings.fontSize == smallest, "and Alt+minus leaves the font as it is")
         settings.fontSize = smallest + 1
         try await until("Zoom Out to come back") { [self] in isActionEnabled(zoomOut) }
         count = reads().count
-        input.tap(letter("-"), holding: control)
+        input.tap(letter("-"), holding: alt)
         try await until("a zoom out") { settings.fontSize == smallest }
-        try await expectNothingSince(count, "one step above it, Ctrl+minus zooms out")
+        try await expectNothingSince(count, "one step above it, Alt+minus zooms out")
         settings.fontSize = fontSize
 
         input.tap(letter("q"))
@@ -183,8 +186,8 @@ extension ShellCheck {
 
         // One tab holding one pane: the keys that switch tabs and move
         // between panes have nothing to act on, so their commands are
-        // disabled and the keys reach the program — word motion in a shell,
-        // a TUI's own bindings.
+        // disabled and the keys reach the program — a TUI's own bindings.
+        // Alt+arrows are no app key at all: word motion in a shell.
         let single = try unwrap(
             workspace.projects.first { $0.tabs.count == 1 && $0.tabs[0].allPanes.count == 1 },
             "a project with one tab and one pane"
@@ -201,7 +204,8 @@ extension ShellCheck {
         // (`TerminalKeyEncoder`, after Ghostty's Option-arrow bindings).
         try await expectReached("Alt+Left", Keysym.left, holding: alt, bytes: "1b62")
         try await expectReached("Alt+Right", Keysym.right, holding: alt, bytes: "1b66")
-        try await expectReached("Alt+1", letter("1"), holding: alt, bytes: "1b31")
+        try await expectReached("Ctrl+Alt+Left", Keysym.left, holding: control + alt, bytes: "1b5b313b3744")
+        try await expectReached("Ctrl+1", letter("1"), holding: control, bytes: "31")
         try await expectReached("Ctrl+PageDown", Keysym.pageDown, holding: control, bytes: "1b5b363b357e")
         expect(
             workspace.selectedProject === single && single.tabs.count == 1 && singleTab.allPanes.count == 1,

@@ -36,8 +36,8 @@ extension ClipboardCheck {
         select(line: line, columns: 0...9)
         expectEqual(main.pane.selectionText(), "alpha beta", "the session selects \"alpha beta\"")
 
-        press(GDK_KEY_C, control | shift)
-        expect(gdk_clipboard_is_local(main.selectionClipboard) != 0, "Ctrl+Shift+C makes this process own CLIPBOARD")
+        press(GDK_KEY_c, alt)
+        expect(gdk_clipboard_is_local(main.selectionClipboard) != 0, "Alt+C makes this process own CLIPBOARD")
         expectEqual(try await readFromOtherProcess(), "alpha beta", "another process reads exactly the selection")
 
         select(line: line, columns: 6...9)
@@ -45,7 +45,7 @@ extension ClipboardCheck {
         expectEqual(try await readFromOtherProcess(), "beta", "Ctrl+Insert copies too")
 
         main.session?.clearSelection()
-        press(GDK_KEY_C, control | shift)
+        press(GDK_KEY_c, alt)
         expectEqual(try await readFromOtherProcess(), "beta", "copying with nothing selected leaves CLIPBOARD alone")
 
         // The clipboard is the display's, not the window's.
@@ -67,8 +67,8 @@ extension ClipboardCheck {
     func paste() async throws {
         let owner = try await own("clipboard", text: "hello world")
         var capture = try await startCapture(bracketed: false)
-        press(GDK_KEY_V, control | shift)
-        try await expectCapture(capture, equals: "hello world", "Ctrl+Shift+V pastes another process's text plain")
+        press(GDK_KEY_v, alt)
+        try await expectCapture(capture, equals: "hello world", "Alt+V pastes another process's text plain")
 
         capture = try await startCapture(bracketed: true)
         main.clipboard.paste()
@@ -888,8 +888,8 @@ extension ClipboardCheck {
         type("printf 'after detach\\n'")
         let line = try await line(showing: "after detach")
         select(line: line, columns: 0...4)
-        press(GDK_KEY_C, control | shift)
-        expect(gdk_clipboard_is_local(main.selectionClipboard) == 0, "Ctrl+Shift+C no longer copies")
+        press(GDK_KEY_c, alt)
+        expect(gdk_clipboard_is_local(main.selectionClipboard) == 0, "Alt+C no longer copies")
 
         let before = main.prompts.count
         let capture = try await startCapture(bracketed: false, prelude: "printf '\\e]52;c;?\\a'; ")
@@ -908,7 +908,7 @@ extension ClipboardCheck {
         expect(groupFinalized.pointee, "releasing a detached attachment frees its menu's action group")
         // Still alive means leaked: the note must not outlive its flag.
         if !groupFinalized.pointee { g_object_weak_unref(group, noteFinalized, groupFinalized) }
-        press(GDK_KEY_C, control | shift)
+        press(GDK_KEY_c, alt)
         expectEqual(try await readFromOtherProcess(), "after", "attaching again copies again")
         await release(owner)
     }

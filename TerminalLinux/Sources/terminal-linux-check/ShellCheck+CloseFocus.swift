@@ -15,7 +15,7 @@ import WorkspaceModel
 extension ShellCheck {
     // MARK: - Closing what has the keyboard
 
-    /// Ctrl+Shift+W on a pane that has the keyboard — an editor, a diff, a
+    /// Alt+W on a pane that has the keyboard — an editor, a diff, a
     /// comparison, a terminal — and a word typed straight after it, as a
     /// person types on: the word reaches the terminal that is selected
     /// after the close, the tab's neighbour or the split's sibling, with no
@@ -121,7 +121,7 @@ extension ShellCheck {
 
         // The project's last tab: an editor, alone once the terminal's tab
         // has gone. Nothing is selected after it: the window keeps no focus,
-        // so what is typed reaches no closed view, and Ctrl+Shift+T opens a
+        // so what is typed reaches no closed view, and Alt+T opens a
         // terminal that takes keys.
         let (lastTab, lastEditor) = try await focusedEditor(project.openFile(notes), in: project)
         project.close(terminalTab)
@@ -140,10 +140,10 @@ extension ShellCheck {
             "what is typed straight after closing a project's last tab does not reach the closed editor "
                 + "(\(lastEditor.buffer.text.debugDescription))"
         )
-        input.tap(UInt(Character("t").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
-        try await until("Ctrl+Shift+T to open a terminal in the emptied project") { project.tabs.count == 1 }
+        input.tap(UInt(Character("t").asciiValue!), holding: [Keysym.altL])
+        try await until("Alt+T to open a terminal in the emptied project") { project.tabs.count == 1 }
         try await untilPrompt(project.selectedSession, "the new terminal's prompt")
-        try await typeAndExpect(in: project, "Ctrl+Shift+T after the project's last tab closed")
+        try await typeAndExpect(in: project, "Alt+T after the project's last tab closed")
     }
 
     /// Waits for `file`'s editor to show its text and take the keyboard.
@@ -157,14 +157,14 @@ extension ShellCheck {
     }
 
     private func pressCloseShortcut(_ input: NestedInput) {
-        input.tap(UInt(Character("w").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(Character("w").asciiValue!), holding: [Keysym.altL])
     }
 
     private static func closeFocusMarker() -> String {
         "closefocus" + UUID().uuidString.prefix(8).lowercased()
     }
 
-    /// Ctrl+Shift+W, a word typed straight after it, and the word on the
+    /// Alt+W, a word typed straight after it, and the word on the
     /// screen of the terminal selected once `closed` holds; then erased.
     private func closeAndType(in project: Project, _ what: String, closed: @escaping () -> Bool) async throws {
         let input = try unwrap(input, "the injector")
@@ -172,7 +172,7 @@ extension ShellCheck {
         pressCloseShortcut(input)
         input.type(marker)
         try await until("\(what) to close") { closed() }
-        try await expectTyped(marker, in: project, "closing \(what) with Ctrl+Shift+W, then typing at once")
+        try await expectTyped(marker, in: project, "closing \(what) with Alt+W, then typing at once")
     }
 
     /// A word typed now, with no click first, reaches the selected terminal.

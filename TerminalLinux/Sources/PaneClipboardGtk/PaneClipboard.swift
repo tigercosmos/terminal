@@ -139,6 +139,7 @@ public final class PaneClipboard {
         isAttached = true
         pane.copyAction = { [weak self] in self?.copy() }
         pane.pasteAction = { [weak self] in self?.paste() }
+        pane.selectAllAction = { [weak self] in self?.selectAll() }
         pane.onClipboardStore = { [weak self] text in self?.programWrite(text) }
         pane.onClipboardLoad = { [weak self] request in
             guard let self else { return request.resolve(contents: "", approved: false) }
@@ -184,6 +185,7 @@ public final class PaneClipboard {
         abandonPending()
         pane.copyAction = {}
         pane.pasteAction = {}
+        pane.selectAllAction = {}
         pane.onClipboardStore = nil
         pane.onClipboardLoad = nil
         pane.shortcuts.removeAll { shortcut in addedShortcuts.contains(shortcut.trigger) }
@@ -254,7 +256,7 @@ public final class PaneClipboard {
 
     // MARK: - Paste
 
-    /// Pastes CLIPBOARD, as Ctrl+Shift+V and the menu do.
+    /// Pastes CLIPBOARD, as Alt+V and the menu do.
     public func paste() {
         guard isAttached, let clipboard else { return }
         enqueuePaste(from: clipboard, acceptsFilesAndImages: true)

@@ -19,7 +19,7 @@ extension PanelGitSuites {
     /// The panel under real input: a presented window, and clicks and keys
     /// injected through XTest, which reach GTK exactly as a person's would — so
     /// what a click on a row's button does to the row, where Tab goes, and
-    /// whether Ctrl+Return reaches the text view's own shortcut are checked
+    /// whether Alt+Return reaches the text view's own shortcut are checked
     /// against GTK itself rather than against the panel's entry points.
     ///
     /// XTest input sent to the user's desktop would click and type into
@@ -137,14 +137,14 @@ extension PanelGitSuites {
             } ?? false
             #expect(inRowButton, "Tab from the list focused \(tabTarget)")
 
-            // Typing a message and Ctrl+Return in the real text view commits.
+            // Typing a message and Alt+Return in the real text view commits.
             let textView = harness.panel.commitBox.textView
             input.click(textView)
             await spin(100)
             for letter in "ship" { input.key(String(letter)) }
             await spin(100)
             #expect(harness.panel.commitBox.message == "ship")
-            input.key("Return", control: true)
+            input.key("Return", alt: true)
             #expect(await waitUntil { harness.model.operation?.state == .succeeded })
             #expect(await harness.settled())
             #expect(try repo.git("log", "-1", "--format=%s") == "ship")

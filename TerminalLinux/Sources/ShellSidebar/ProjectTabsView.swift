@@ -3,11 +3,12 @@
 //  TerminalLinux
 //
 //  Ported from the tab strip and empty states of terminal/ContentView.swift
-//  at c8401e4.
+//  at 776b0ae.
 //
 
 import CGtk
 import CGtkSupport
+import FileIconsGtk
 import Foundation
 import GtkInterop
 import ShellInterfaces
@@ -17,33 +18,31 @@ import WorkspaceModel
 /// The selected project's tabs: the content area (`widget`) showing the
 /// selected tab, and the tab strip (`tabBar`) for the header bar.
 ///
-/// One `AdwTabView` per project (`ProjectPages`), all kept in a `GtkStack`
+/// One page stack per project (`ProjectPages`), all kept in a `GtkStack`
 /// for as long as their project is open. Switching projects switches the
 /// stack's visible child, so no terminal is unparented by it — a GL pane
 /// would otherwise unrealize and realize again on every switch.
 ///
-/// The strip is one `AdwTabBar`, re-pointed at the selected project's tab
-/// view (`adw_tab_bar_set_view`) rather than one bar per project in a second
-/// stack: the header holds one widget the app places once, and a bar costs
-/// nothing to re-point — it rebuilds only its tab buttons, never the pages.
+/// The strip is one `TabStrip`, the macOS strip's look and gestures, shown
+/// for the selected project: the header holds one widget the app places
+/// once, and showing another project rebuilds only its small tab items,
+/// never the pages.
 ///
-/// The model decides everything; the tab views show it (see
-/// `ProjectPages`). The tab context menu has the macOS items the model
-/// supports — Rename…, Use Automatic Title, Reveal in File Manager and Copy
-/// Absolute Path for a file, Open in Default Browser and Copy Address for a
-/// browser, Close, Close Others, Close Tabs to the Right,
-/// Close Files, Close Diffs, Close All — with the same enabled rules. A tab
-/// pulled out of the strip and dropped on a pane merges into that tab's
-/// split (`ProjectPages`, `PaneLayoutView.performTabDrop`). libadwaita's own
-/// tab keys are removed from every tab view, so the
-/// only tab keys are the command table's; Ctrl+Tab is `TabSwitcher`, run
-/// through the workspace hooks this view installs.
+/// The model decides everything; the strip and the pages show it. The tab
+/// context menu has the macOS items the model supports — Rename…, Use
+/// Automatic Title, Reveal in File Manager and Copy Absolute Path for a
+/// file, Open in Default Browser and Copy Address for a browser, Close,
+/// Close Others, Close Tabs to the Right, Close Files, Close Diffs, Close
+/// All — with the same enabled rules. A tab dragged off the strip and
+/// dropped on a pane merges into that tab's split (`TabStrip`,
+/// `ProjectPages`, `PaneLayoutView.performTabDrop`). Ctrl+Tab is
+/// `TabSwitcher`, run through the workspace hooks this view installs.
 ///
 /// Ownership: `widget` owns this view (attached at init, as `ShellView`
-/// asks; attaching again is harmless). `tabBar` does not: the app parents it
-/// in the header bar, and it stops following the projects once the view is
-/// gone. The workspace is held strongly — it never refers back but through
-/// the switcher hooks, which hold the view weakly.
+/// asks; attaching again is harmless). `tabBar` is the strip's widget,
+/// which owns the strip: the app parents it in the header bar. The
+/// workspace is held strongly — it never refers back but through the
+/// switcher hooks, which hold the view weakly.
 public final class ProjectTabsView: ShellView {
     public let widget: UnsafeMutablePointer<GtkWidget>
     /// The tab strip, for the window's header bar. Floating until parented.
@@ -52,27 +51,25 @@ public final class ProjectTabsView: ShellView {
     /// Where each tab's agent indicator comes from.
     public let agentStatus: AgentStatusSource
 
-    let tabBarObject: OpaquePointer
+    let strip: TabStrip
     let stack: UnsafeMutablePointer<GtkWidget>
     let noProjects: UnsafeMutablePointer<GtkWidget>
-    let newSessionButton: UnsafeMutablePointer<GtkWidget>
+    var newSessionButton: UnsafeMutablePointer<GtkWidget> { strip.newSessionButton }
     private(set) var projectPages: [UUID: ProjectPages] = [:]
     private let makeTabContent: TabContentFactory
     private(set) var tabActions: ActionTable!
     let switcher: TabSwitcher
 
     /// The tab whose name is being edited, and the field it is edited in.
-    private(set) var renamingTabID: UUID?
-    private(set) var renamePopover: UnsafeMutablePointer<GtkWidget>?
-    private(set) var renameEntry: UnsafeMutablePointer<GtkWidget>?
-    private var renameFinished = false
-    /// The field's text as the rename began, read back from the field: a
-    /// commit of the same text changes nothing (`endRename`).
-    private var renameStartText: String?
-    /// Where the last right-click on the strip landed, in `tabBar`'s
-    /// coordinates: where the rename field points, since libadwaita 1.1
-    /// gives no way to find a tab's own widget.
-    private var lastMenuPoint: (x: Double, y: Double)?
+    var renamingTabID: UUID? { strip.renamingTabID }
+    var renameEntry: UnsafeMutablePointer<GtkWidget>? { strip.renameEntry }
+    /// The tab the context menu was last opened on.
+    private(set) var menuTabID: UUID?
+    /// The menu open on a tab, while it is.
+    private(set) var tabMenu: UnsafeMutablePointer<GtkWidget>?
+    /// The pages a dragged tab was last offered to: the ones to clear when
+    /// the drag leaves, though another project is shown by then.
+    private weak var dragPages: ProjectPages?
 
     /// Shows a file in the desktop's file manager, for the file tab menu's
     /// Reveal in File Manager: the app's, which selects it in its folder
@@ -95,18 +92,10 @@ public final class ProjectTabsView: ShellView {
         self.agentStatus = agentStatus
         self.makeTabContent = makeTabContent
 
-        tabBarObject = adw_tab_bar_new()!
-        tabBar = terminal_gtk_widget(UnsafeMutableRawPointer(tabBarObject))
-        // macOS always shows the strip, even for one tab, and sizes tabs to
-        // their titles rather than stretching them across the header.
-        adw_tab_bar_set_autohide(tabBarObject, 0)
-        adw_tab_bar_set_expand_tabs(tabBarObject, 0)
-        gtk_widget_set_hexpand(tabBar, 1)
-        Widgets.setAccessibleLabel(tabBar, SidebarText.tabs)
-        newSessionButton = Widgets.button(
-            icon: "tab-new-symbolic", tooltip: SidebarText.newSession, accessibleLabel: SidebarText.newSession
-        ) {}
-        adw_tab_bar_set_end_action_widget(tabBarObject, newSessionButton)
+        strip = TabStrip(agentStatus: agentStatus) { [workspace] in
+            Command.named(.newSession)?.run(in: workspace)
+        }
+        tabBar = strip.widget
 
         stack = gtk_stack_new()!
         gtk_stack_set_transition_type(terminal_gtk_stack(stack), GTK_STACK_TRANSITION_TYPE_NONE)
@@ -117,8 +106,8 @@ public final class ProjectTabsView: ShellView {
         ) { [workspace] in Command.named(.newProject)?.run(in: workspace) }
         gtk_stack_add_named(terminal_gtk_stack(stack), noProjects, "no-projects")
 
-        // A box rather than the stack itself, so the switcher and rename
-        // popovers have a parent that unparents them when it goes.
+        // A box rather than the stack itself, so the switcher's popover has
+        // a parent that unparents it when it goes.
         widget = Widgets.box(GTK_ORIENTATION_VERTICAL, [stack])
         switcher = TabSwitcher(workspace: workspace, anchor: widget)
 
@@ -126,9 +115,6 @@ public final class ProjectTabsView: ShellView {
         connectSignals()
         tabActions = ActionTable.installLocal(makeTabActions(), on: tabBar, prefix: Self.tabActionPrefix)
         installSwitcherHooks()
-        presentRenameField = { [weak self] popover, entry in
-            self?.popUpRenameField(popover, entry) ?? false
-        }
         copyText = { [weak self] text in
             guard let self, let clipboard = gtk_widget_get_clipboard(widget) else { return }
             gdk_clipboard_set_text(clipboard, text)
@@ -141,124 +127,44 @@ public final class ProjectTabsView: ShellView {
             case .model:
                 render()
             case .otherOnly:
-                for pages in projectPages.values { pages.reconcile() }
+                strip.show(workspace.selectedProject)
             }
         }
     }
 
     private func connectSignals() {
-        GObjectSignal.connect(newSessionButton, "clicked") { [weak self] in
-            guard let self else { return }
-            Command.named(.newSession)?.run(in: self.workspace)
+        strip.onMenu = { [weak self] tabID, point in self?.showMenu(for: tabID, at: point) }
+        strip.onTabDragMoved = { [weak self] point, widget, tabID in
+            guard let self, let pages = selectedPages else { return false }
+            if dragPages !== pages { dragPages?.clearTabDrop() }
+            dragPages = pages
+            return pages.tabDragMoved(to: point, of: widget, from: tabID)
         }
-        // Capture phase on the bar, so it sees the press before the tab
-        // claims it for the menu; it never claims anything itself.
-        let click = gtk_gesture_click_new()!
-        gtk_gesture_single_set_button(terminal_gtk_gesture_single(UnsafeMutableRawPointer(click)), guint(GDK_BUTTON_SECONDARY))
-        gtk_event_controller_set_propagation_phase(
-            terminal_gtk_event_controller(UnsafeMutableRawPointer(click)), GTK_PHASE_CAPTURE
-        )
-        GObjectSignal.onPress(UnsafeMutableRawPointer(click), "pressed") { [weak self] _, x, y in
-            self?.lastMenuPoint = (x, y)
+        strip.onTabDrop = { [weak self] point, widget, tabID in
+            guard let self, let pages = selectedPages else { return false }
+            return pages.performTabDrop(tabID, at: point, of: widget)
         }
-        gtk_widget_add_controller(tabBar, terminal_gtk_event_controller(UnsafeMutableRawPointer(click)))
-
-        // The same for the primary button, before the press selects the tab
-        // it lands on: which tab was showing, for a drag that pulls a tab
-        // out of the strip to merge it there (`ProjectPages.pageDetached`).
-        let press = gtk_gesture_click_new()!
-        gtk_gesture_single_set_button(terminal_gtk_gesture_single(UnsafeMutableRawPointer(press)), guint(GDK_BUTTON_PRIMARY))
-        gtk_event_controller_set_propagation_phase(
-            terminal_gtk_event_controller(UnsafeMutableRawPointer(press)), GTK_PHASE_CAPTURE
-        )
-        GObjectSignal.onPress(UnsafeMutableRawPointer(press), "pressed") { [weak self] _, _, _ in
-            guard let self, let id = boundProjectID, let pages = projectPages[id] else { return }
-            pages.selectionAtPress = pages.project?.selectedTabID
+        strip.onTabDragCleared = { [weak self] in
+            self?.dragPages?.clearTabDrop()
+            self?.dragPages = nil
         }
-        gtk_widget_add_controller(tabBar, terminal_gtk_event_controller(UnsafeMutableRawPointer(press)))
-
-        GObjectSignal.connect(tabBar, "realize") { [weak self] in self?.keepTabPressesFromMovingTheWindow() }
-    }
-
-    /// The header bar's window handle that holds the strip, once found.
-    private var windowHandleDrag: UnsafeMutableRawPointer?
-
-    /// A press on a tab never moves the window.
-    ///
-    /// The strip sits in the header bar, inside its `GtkWindowHandle`,
-    /// whose drag gesture moves the window once a press travels past the
-    /// threshold and no other gesture holds it. libadwaita's tab bar holds
-    /// the press while it reorders, but lets go of it the moment the tab
-    /// leaves the strip to start the drag that merges it into a split
-    /// (`adw-tab-box.c`, `begin_drag`) — and the handle takes it then: the
-    /// window would follow the pointer, and under a window manager its move
-    /// would break the drag. macOS meets the same: its strip avoids a drag
-    /// session the title bar would claim as a window move. So the handle's
-    /// drag is refused for a press that lands on a tab; one on the strip's
-    /// empty end still moves the window, as a title bar does.
-    private func keepTabPressesFromMovingTheWindow() {
-        guard windowHandleDrag == nil else { return }
-        var ancestor = gtk_widget_get_parent(tabBar)
-        while let widget = ancestor, terminal_object_is_a(UnsafeMutableRawPointer(widget), gtk_window_handle_get_type()) == 0 {
-            ancestor = gtk_widget_get_parent(widget)
+        // The keyboard goes back to the shown tab, which puts it in its
+        // focused pane (`PaneLayoutView`), as after closing a macOS field.
+        strip.onRenameEnded = { [weak self] in
+            guard let self, let page = selectedPages?.shownPage else { return }
+            gtk_widget_child_focus(page, GTK_DIR_TAB_FORWARD)
         }
-        guard let handle = ancestor else { return }
-        let controllers = gtk_widget_observe_controllers(handle)!
-        defer { g_object_unref(UnsafeMutableRawPointer(controllers)) }
-        for index in 0..<g_list_model_get_n_items(controllers) {
-            guard let controller = g_list_model_get_item(controllers, index) else { continue }
-            defer { g_object_unref(controller) }
-            guard terminal_object_is_a(controller, gtk_gesture_drag_get_type()) != 0 else { continue }
-            windowHandleDrag = controller
-            GObjectSignal.onPoint(controller, "drag-begin") { [weak self] x, y in
-                guard let self, self.pressLandsOnATab(handle, x, y) else { return }
-                gtk_gesture_set_state(terminal_gtk_gesture(controller), GTK_EVENT_SEQUENCE_DENIED)
-            }
-            return
+        // A few file icons are drawn differently on a light background, and
+        // every one is a texture for the display's scale.
+        FileTypeIconImage.whenAppearanceChanges(strip) { [weak strip] in strip?.redrawIcons() }
+        GObjectSignal.onNotify(UnsafeMutableRawPointer(tabBar), property: "scale-factor") { [weak strip] in
+            strip?.redrawIcons()
         }
     }
 
-    /// Clears the strip's gestures once a tab dragged off it is down.
-    ///
-    /// The press that started the drag never ends for them: its release
-    /// goes to the drag, which holds the pointer from the moment the tab
-    /// leaves the strip. Left as they are, they still count that button as
-    /// held, take no new press, and the strip no longer answers a click.
-    /// Reset, they start again from nothing — what the release would have
-    /// done.
-    func resetStripGestures() {
-        var widgets = [tabBar]
-        while let widget = widgets.popLast() {
-            let controllers = gtk_widget_observe_controllers(widget)!
-            for index in 0..<g_list_model_get_n_items(controllers) {
-                guard let controller = g_list_model_get_item(controllers, index) else { continue }
-                if terminal_object_is_a(controller, gtk_gesture_get_type()) != 0 {
-                    gtk_event_controller_reset(OpaquePointer(controller))
-                }
-                g_object_unref(controller)
-            }
-            g_object_unref(UnsafeMutableRawPointer(controllers))
-            var child = gtk_widget_get_first_child(widget)
-            while let next = child {
-                widgets.append(next)
-                child = gtk_widget_get_next_sibling(next)
-            }
-        }
-    }
-
-    /// Whether a point of `handle` is on one of the strip's tabs.
-    func pressLandsOnATab(_ handle: UnsafeMutablePointer<GtkWidget>, _ x: Double, _ y: Double) -> Bool {
-        var stripX = 0.0
-        var stripY = 0.0
-        guard gtk_widget_translate_coordinates(handle, tabBar, x, y, &stripX, &stripY) != 0,
-              var picked = gtk_widget_pick(tabBar, stripX, stripY, GTK_PICK_DEFAULT) else { return false }
-        let tabType = g_type_from_name("AdwTab")
-        while picked != tabBar {
-            if tabType != 0, terminal_object_is_a(UnsafeMutableRawPointer(picked), tabType) != 0 { return true }
-            guard let parent = gtk_widget_get_parent(picked) else { return false }
-            picked = parent
-        }
-        return false
+    /// The selected project's pages.
+    private var selectedPages: ProjectPages? {
+        workspace.selectedProject.flatMap { projectPages[$0.id] }
     }
 
     private func installSwitcherHooks() {
@@ -277,9 +183,6 @@ public final class ProjectTabsView: ShellView {
         let selected = workspace.selectedProject
 
         for (id, pages) in projectPages where !live.contains(id) {
-            // Unhooked from the bar first: the bar must never point at a
-            // tab view that is about to go.
-            if boundProjectID == id { bindTabBar(to: nil) }
             gtk_stack_remove(terminal_gtk_stack(stack), pages.container)
             projectPages[id] = nil
         }
@@ -290,18 +193,14 @@ public final class ProjectTabsView: ShellView {
 
         if let selected, let pages = projectPages[selected.id] {
             showInStack(pages.container, showsTab: !selected.tabs.isEmpty)
-            bindTabBar(to: pages)
         } else {
             showInStack(noProjects, showsTab: false)
-            bindTabBar(to: nil)
         }
-        gtk_widget_set_sensitive(newSessionButton, selected == nil ? 0 : 1)
-        // Another project shown, or the tab gone: the field goes, and like
-        // any other way of leaving it, that commits what was typed — the
-        // rename applies to the tab wherever it now is, and to nothing once
-        // it has closed.
-        if let renamingTabID, selected?.tabs.contains(where: { $0.id == renamingTabID }) != true {
-            endRename(apply: true)
+        // Another project shown, or the tab gone, ends a rename: like any
+        // other way of leaving the field, that commits what was typed.
+        strip.show(selected)
+        if let menuTabID, selected?.tabs.contains(where: { $0.id == menuTabID }) != true {
+            closeMenu()
         }
         // The switcher is about one project's tabs; another project ends it,
         // and its list follows that project's tabs closing.
@@ -359,34 +258,59 @@ public final class ProjectTabsView: ShellView {
     }
 
     private func addPages(for project: Project) -> ProjectPages {
-        let pages = ProjectPages(project: project, makeTabContent: makeTabContent, agentStatus: agentStatus) { [weak project] in
+        let pages = ProjectPages(project: project, makeTabContent: makeTabContent) { [weak project] in
             project?.newSession()
         }
-        pages.onSetupMenu = { [weak self] pages, tab in self?.setupMenu(pages, for: tab) }
-        pages.onTabDragEnded = { [weak self] in self?.resetStripGestures() }
         gtk_stack_add_named(terminal_gtk_stack(stack), pages.container, project.id.uuidString)
         projectPages[project.id] = pages
         return pages
     }
 
-    /// The project whose tab view the strip shows.
-    private(set) var boundProjectID: UUID?
+    /// The pages of `project`, for the app's checks and the tests.
+    func pages(for project: Project) -> ProjectPages? { projectPages[project.id] }
 
-    private func bindTabBar(to pages: ProjectPages?) {
-        guard pages?.projectID != boundProjectID else { return }
-        boundProjectID = pages?.projectID
-        // Re-pointed while unmapped: libadwaita 1.1's tab box frees its tabs
-        // in `set_view` with their appear animations still ticking, which
-        // crashes on the next frame (switching projects within ~200 ms);
-        // unmapping skips those animations and starts none. (Window shell.)
-        let shown = gtk_widget_get_visible(tabBar)
-        gtk_widget_set_visible(tabBar, 0)
-        adw_tab_bar_set_view(tabBarObject, pages?.tabView)
-        gtk_widget_set_visible(tabBar, shown)
+    // MARK: - What the strip shows
+
+    /// One tab as the strip shows it, for the app's checks: what a person
+    /// sees, read from the widgets rather than the model.
+    public struct StripTab {
+        public let tabID: UUID
+        public let title: String
+        public let tooltip: String?
+        /// The split's pane count, 1 for a single pane (no count shown).
+        public let paneCount: Int
+        public let isSelected: Bool
+        /// The unsaved dot, where the close button is not over it.
+        public let isDirty: Bool
+        public let agent: AgentBadgeState?
+        public let isRenaming: Bool
+        public let widget: UnsafeMutablePointer<GtkWidget>
+        public let icon: UnsafeMutablePointer<GtkWidget>
+        public let titleWidget: UnsafeMutablePointer<GtkWidget>
+        public let renameField: UnsafeMutablePointer<GtkWidget>
     }
 
-    /// The tab view of `project`, for the app's checks and the tests.
-    func pages(for project: Project) -> ProjectPages? { projectPages[project.id] }
+    /// The selected project's tabs, in the strip's order.
+    public var stripTabs: [StripTab] {
+        var tabs: [StripTab] = []
+        var child = gtk_widget_get_first_child(strip.box)
+        while let widget = child {
+            if let item = strip.items.values.first(where: { $0.root == widget }) {
+                tabs.append(StripTab(
+                    tabID: item.tabID, title: item.title, tooltip: item.tooltip, paneCount: item.paneCountShown,
+                    isSelected: item.isSelected, isDirty: item.isDirty, agent: item.agentBadge.state,
+                    isRenaming: item.isRenaming, widget: item.root, icon: item.icon, titleWidget: item.titleLabel,
+                    renameField: item.renameEntry
+                ))
+            }
+            child = gtk_widget_get_next_sibling(widget)
+        }
+        return tabs
+    }
+
+    public func stripTab(_ tabID: UUID) -> StripTab? {
+        stripTabs.first { $0.tabID == tabID }
+    }
 
     // MARK: - Tab context menu
 
@@ -394,8 +318,8 @@ public final class ProjectTabsView: ShellView {
 
     /// The tab the menu was opened on, in the selected project.
     var menuTab: (project: Project, tab: PaneTab)? {
-        guard let project = workspace.selectedProject, let pages = projectPages[project.id],
-              let tabID = pages.menuTabID, let tab = project.tabs.first(where: { $0.id == tabID })
+        guard let project = workspace.selectedProject, let tabID = menuTabID,
+              let tab = project.tabs.first(where: { $0.id == tabID })
         else { return nil }
         return (project, tab)
     }
@@ -448,20 +372,34 @@ public final class ProjectTabsView: ShellView {
         return nil
     }
 
-    /// The tab bar is about to show `tab`'s menu: fill the menu for it and
-    /// grey what does not apply.
-    private func setupMenu(_ pages: ProjectPages, for tab: PaneTab) {
-        let menu = pages.menu
-        g_menu_remove_all(terminal_g_menu(UnsafeMutableRawPointer(menu)))
-        for case let .section(items, label) in tabMenuItems(for: tab) {
-            let section = Menus.make(items)
-            g_menu_append_section(
-                terminal_g_menu(UnsafeMutableRawPointer(menu)), label,
-                terminal_g_menu_model(UnsafeMutableRawPointer(section))
-            )
-            g_object_unref(UnsafeMutableRawPointer(section))
+    /// Opens `tabID`'s menu at `point` of the strip's tabs, with what does
+    /// not apply greyed. Its items' actions are the strip's (`tab.…`).
+    func showMenu(for tabID: UUID, at point: CGPoint) {
+        guard let tab = prepareMenu(for: tabID) else { return }
+        let model = Menus.make(tabMenuItems(for: tab))
+        defer { g_object_unref(UnsafeMutableRawPointer(model)) }
+        let popover = Menus.popover(model, at: (point.x, point.y), in: strip.box)
+        GObjectSignal.connect(popover, "closed") { [weak self] in
+            guard let self, tabMenu == popover else { return }
+            tabMenu = nil
         }
+        tabMenu = popover
+    }
+
+    /// Makes the menu's actions act on `tabID`, and greys what does not
+    /// apply to it: the tab, or nil for one not in the selected project.
+    @discardableResult
+    func prepareMenu(for tabID: UUID) -> PaneTab? {
+        guard let tab = workspace.selectedProject?.tabs.first(where: { $0.id == tabID }) else { return nil }
+        closeMenu()
+        menuTabID = tabID
         tabActions.refresh()
+        return tab
+    }
+
+    func closeMenu() {
+        guard let tabMenu else { return }
+        gtk_popover_popdown(terminal_gtk_popover(tabMenu))
     }
 
     private func makeTabActions() -> [ActionCommand] {
@@ -482,7 +420,7 @@ public final class ProjectTabsView: ShellView {
             )
         }
         return [
-            command("rename") { view, _, tab in view.beginRename(of: tab) },
+            command("rename") { view, _, tab in view.beginRenameAfterMenu(of: tab) },
             command("automatic-title", isEnabled: { _, tab in tab.customName != nil }) { _, _, tab in
                 tab.rename(to: nil)
             },
@@ -529,99 +467,30 @@ public final class ProjectTabsView: ShellView {
 
     // MARK: - Renaming a tab
 
-    /// Opens a field over the strip, filled with the tab's title: Return
-    /// commits, Escape cancels, and closing it any other way commits, as
-    /// macOS's inline field commits on losing focus. libadwaita 1.1 tabs
-    /// cannot hold an entry, so the field is a popover pointing where the
-    /// menu was opened.
-    ///
-    /// Nothing is renaming unless the field is up: with the tabs off screen
-    /// the request is dropped, rather than leaving a rename no field can end.
+    /// Swaps the tab's title in the strip for a field holding it: Return
+    /// commits, Escape cancels, and leaving it any other way commits, as
+    /// macOS's inline field does. With the tab not in the strip the request
+    /// is dropped, rather than leaving a rename no field can end.
     func beginRename(of tab: PaneTab) {
-        endRename(apply: false)
-        let (popover, entry) = makeRenamePopoverIfNeeded()
-        // The real title, whole, which the field edits — not the one shown,
-        // and not a prefix of it, which a commit would make the name.
-        gtk_editable_set_text(terminal_gtk_editable(entry), tab.displayTitle ?? "")
-        renameStartText = gtk_editable_get_text(terminal_gtk_editable(entry)).map { String(cString: $0) } ?? ""
-        guard presentRenameField(popover, entry) else { return }
-        renamingTabID = tab.id
-        renameFinished = false
+        strip.beginRename(of: tab)
     }
 
-    /// Pops the rename field up over the strip, focused with its text
-    /// selected; false, showing nothing, while the tabs are not on screen.
-    /// A test, having no screen, stands in for it.
-    var presentRenameField: @MainActor (
-        _ popover: UnsafeMutablePointer<GtkWidget>, _ entry: UnsafeMutablePointer<GtkWidget>
-    ) -> Bool = { _, _ in false }
-
-    private func popUpRenameField(
-        _ popover: UnsafeMutablePointer<GtkWidget>, _ entry: UnsafeMutablePointer<GtkWidget>
-    ) -> Bool {
-        guard gtk_widget_get_mapped(widget) != 0 else { return false }
-        var rect = GdkRectangle(x: 0, y: 0, width: 1, height: 1)
-        var x = 0.0
-        var y = 0.0
-        let point = lastMenuPoint ?? (Double(gtk_widget_get_width(tabBar)) / 2, Double(gtk_widget_get_height(tabBar)))
-        if gtk_widget_translate_coordinates(tabBar, widget, point.x, point.y, &x, &y) != 0 {
-            rect.x = Int32(x)
-            rect.y = Int32(y)
+    /// Rename… from the tab's menu: the field opens once the menu has gone.
+    /// GTK runs the item while the menu is closing, and the menu's going
+    /// gives the keyboard back to where it was before — the terminal —
+    /// which, were the field already open, would take the keyboard from it
+    /// and so end the rename the moment it began.
+    func beginRenameAfterMenu(of tab: PaneTab) {
+        let tabID = tab.id
+        GLibTimeout.once(after: 0) { [weak self] in
+            guard let self, let tab = workspace.selectedProject?.tabs.first(where: { $0.id == tabID }) else { return }
+            beginRename(of: tab)
         }
-        gtk_popover_set_pointing_to(terminal_gtk_popover(popover), &rect)
-        gtk_popover_set_position(terminal_gtk_popover(popover), GTK_POS_BOTTOM)
-        gtk_popover_popup(terminal_gtk_popover(popover))
-        gtk_widget_grab_focus(entry)
-        gtk_editable_select_region(terminal_gtk_editable(entry), 0, -1)
-        return true
     }
 
     /// Ends the rename: applies the field's text (empty means automatic)
-    /// when `apply`, and closes the field.
-    ///
-    /// A field left as it began changes nothing: reopening Rename and
-    /// clicking away must not fix an automatic title as the tab's name, nor
-    /// replace a name with what the field could hold of it. (macOS's field
-    /// commits whatever it holds, so there the same clicks do fix an
-    /// automatic title.)
+    /// when `apply`, and puts the title back.
     func endRename(apply: Bool) {
-        guard let tabID = renamingTabID, !renameFinished else { return }
-        renameFinished = true
-        renamingTabID = nil
-        if apply, let entry = renameEntry,
-           let tab = workspace.projects.lazy.flatMap(\.tabs).first(where: { $0.id == tabID }) {
-            let text = gtk_editable_get_text(terminal_gtk_editable(entry)).map { String(cString: $0) } ?? ""
-            if text != renameStartText { tab.rename(to: text) }
-        }
-        if let renamePopover, gtk_widget_get_visible(renamePopover) != 0 {
-            gtk_popover_popdown(terminal_gtk_popover(renamePopover))
-        }
-    }
-
-    private func makeRenamePopoverIfNeeded() -> (UnsafeMutablePointer<GtkWidget>, UnsafeMutablePointer<GtkWidget>) {
-        if let renamePopover, let renameEntry { return (renamePopover, renameEntry) }
-        let entry = gtk_entry_new()!
-        Widgets.setAccessibleLabel(entry, SidebarText.rename)
-        gtk_editable_set_width_chars(terminal_gtk_editable(entry), 24)
-        GObjectSignal.connect(entry, "activate") { [weak self] in self?.endRename(apply: true) }
-        let keys = gtk_event_controller_key_new()!
-        gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE)
-        GObjectSignal.onKeyPressed(keys) { [weak self] keyval, _, _ in
-            guard keyval == UInt32(GDK_KEY_Escape) else { return false }
-            self?.endRename(apply: false)
-            return true
-        }
-        gtk_widget_add_controller(entry, keys)
-
-        let popover = gtk_popover_new()!
-        gtk_popover_set_child(terminal_gtk_popover(popover), entry)
-        gtk_widget_set_parent(popover, widget)
-        GObjectSignal.connect(popover, "closed") { [weak self] in
-            // A click outside, or focus leaving: commit, as macOS does.
-            self?.endRename(apply: true)
-        }
-        renamePopover = popover
-        renameEntry = entry
-        return (popover, entry)
+        strip.endRename(apply: apply)
     }
 }

@@ -81,7 +81,7 @@ enum PanelText {
         AppLocalization.string("This panel is not available yet.", comment: "Shown in the right sidebar in place of a panel this build does not have.")
     }
 
-    /// "Files (Shift+Ctrl+E)": the macOS tooltip "Files (⇧⌘E)" with the
+    /// "Files (Shift+Alt+E)": the macOS tooltip "Files (⇧⌘E)" with the
     /// Linux key, spelled the way GTK spells it for the user's keyboard.
     static func tooltip(_ title: String, command: CommandID) -> String {
         guard let accel = Command.named(command)?.accelerators.first,

@@ -183,7 +183,7 @@ extension SessionsCheck {
         try await until("the bar to close") { !find.isPresented && gtk_widget_get_visible(bar.widget) == 0 }
         expect(true, "Close find bar hides it")
 
-        // Seeded from the selection: Ctrl+Shift+F with text selected.
+        // Seeded from the selection: Alt+F with text selected.
         guard let row = line(showing: "needle-2", in: surface), let terminal = surface.pane.session else {
             throw CheckFailure("needle-2 is not on screen")
         }

@@ -19,7 +19,7 @@ import WorkspaceModel
 /// Port of the macOS `SidebarView`. What it does, and where:
 /// - **Selection** follows `workspace.selectedProjectID` and drives it: a
 ///   click or the arrow keys select, the model selecting from anywhere else
-///   (Ctrl+Alt+N, a notification) moves the highlight.
+///   (Alt+N, a notification) moves the highlight.
 /// - **Reorder** by dragging a row onto another, or Ctrl+Shift+Up/Down on the
 ///   selected row; both call `Workspace.moveProject`.
 /// - **Rename** inline (the context menu, or F2), as on macOS: Return
@@ -27,7 +27,7 @@ import WorkspaceModel
 /// - **Context menu** (right-click, Menu or Shift+F10): the macOS items the
 ///   model supports — New Session, Rename…, Use Automatic Title, Set Project
 ///   Directory…, Use Automatic Directory, Close Project.
-/// - **Close** with the hover button, the menu, or Ctrl+Shift+W from the
+/// - **Close** with the hover button, the menu, or Alt+W from the
 ///   command table; never confirmed, as on macOS.
 /// - **Agents**: each row's badge, and the Agents section below the list
 ///   (`AgentsSection`), from `agentStatus`.
@@ -227,7 +227,7 @@ public final class ProjectSidebarView: ShellView {
         workspace.select(projectID: project.id)
     }
 
-    /// The Ctrl+Alt+N hint for the first nine rows, as GTK spells the key.
+    /// The Alt+N hint for the first nine rows, as GTK spells the key.
     func selectionHint(for project: Project) -> String? {
         guard let index = workspace.projects.firstIndex(where: { $0.id == project.id }), index < 9,
               let accel = Command.named(.selectProject(index + 1))?.accelerators.first

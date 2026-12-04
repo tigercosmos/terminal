@@ -19,6 +19,19 @@ the original feature bullet instead of adding separate entries for them.
 - Scrolling stays smooth while Codex is running. Since 0.10.0 Terminal
   checked Codex's session files on the main thread every few seconds, and
   each check could stall scrolling for a few frames
+- On Linux, the tab strip looks and works like the Mac's: compact rounded
+  tabs sized to their titles, a close button on hover, a dot for unsaved
+  edits, the agent badge, and a split's pane count. Rename… from a tab's
+  menu now opens a field in the tab itself and keeps what you type, and
+  dragging a tab along the strip reorders it as the pointer crosses the
+  others
+- Linux shortcuts are now the Mac's, with Alt for Cmd and Ctrl for Opt:
+  Alt+T for a new session, Alt+W to close a pane, Alt+C and Alt+V to copy
+  and paste, Alt+1–9 for projects and Ctrl+1–9 for tabs. The old
+  Ctrl+Shift keys go back to the programs in the terminal, and an Alt key
+  the app uses is no longer the shell's Meta key. Focus Pane takes
+  Ctrl+Alt+arrows, which GNOME uses to switch workspaces until you free
+  them in its keyboard settings
 
 ## [0.12.0]
 

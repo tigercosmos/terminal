@@ -79,7 +79,7 @@ public final class Workspace: nonisolated ObservableObject {
     /// selected project's focused pane, nil for none. The app moves the
     /// keyboard there when the closed content had it. The views follow the
     /// model only on a later turn, after the events already queued behind
-    /// the close — Ctrl+Shift+W, then typing — which would otherwise reach
+    /// the close — Alt+W, then typing — which would otherwise reach
     /// the closed pane's widget, still the window's focus: a closed editor
     /// took the text. While nil, the views' own focus move is all there is.
     public var contentClosed: (@MainActor (_ closed: PaneContent, _ focused: PaneContent?) -> Void)?

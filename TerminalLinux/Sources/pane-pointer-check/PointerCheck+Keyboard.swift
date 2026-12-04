@@ -102,25 +102,25 @@ extension PointerCheck {
         run("clear; seq 1 200")
         try await untilPrompt()
         try await nextFrame()
-        input.tap(Keysym.pageUp, holding: [Keysym.shiftL])
-        try await until("Shift+PageUp") { [self] in session.displayOffset == geometry.rows }
-        expect(true, "Shift+PageUp scrolls the view a page (\(geometry.rows) rows)")
-        input.tap(Keysym.pageDown, holding: [Keysym.shiftL])
-        try await until("Shift+PageDown") { [self] in session.displayOffset == 0 }
-        expect(true, "Shift+PageDown scrolls it back")
+        input.tap(Keysym.pageUp, holding: [Keysym.altL])
+        try await until("Alt+PageUp") { [self] in session.displayOffset == geometry.rows }
+        expect(true, "Alt+PageUp scrolls the view a page (\(geometry.rows) rows)")
+        input.tap(Keysym.pageDown, holding: [Keysym.altL])
+        try await until("Alt+PageDown") { [self] in session.displayOffset == 0 }
+        expect(true, "Alt+PageDown scrolls it back")
 
         let copiesBefore = copies
         input.type("echo A")
-        input.tap(UInt(UInt8(ascii: "c")), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(UInt8(ascii: "c")), holding: [Keysym.altL])
         try await until("the copy action") { [self] in copies > copiesBefore }
         input.type("B")
         input.tap(Keysym.returnKey)
-        try await until("the line after Ctrl+Shift+C") { [self] in outputCount("AB") == 1 }
-        expect(true, "Ctrl+Shift+C calls the pane's copy action and sends the shell nothing: echo A, "
-               + "Ctrl+Shift+C, B runs as AB")
-        if let copyKey = keyLog.last(where: { $0.state & GDKKeyTranslation.ModifierBit.control != 0 }) {
+        try await until("the line after Alt+C") { [self] in outputCount("AB") == 1 }
+        expect(true, "Alt+C calls the pane's copy action and sends the shell nothing: echo A, "
+               + "Alt+C, B runs as AB")
+        if let copyKey = keyLog.last(where: { $0.state & GDKKeyTranslation.ModifierBit.alt != 0 }) {
             notes.append(
-                "Ctrl+Shift+C arrived as keyval \(String(format: "0x%x", copyKey.keyval)) "
+                "Alt+C arrived as keyval \(String(format: "0x%x", copyKey.keyval)) "
                     + "with state \(describe(copyKey.state))"
             )
         }
@@ -144,7 +144,7 @@ extension PointerCheck {
     func typingAndViewport() async throws {
         // Ten rows more than the screen, so a page up shows the first line.
         try await runClean("printf 'keep this selected\\n'; seq 1 \(geometry.rows + 8)")
-        input.tap(Keysym.pageUp, holding: [Keysym.shiftL])
+        input.tap(Keysym.pageUp, holding: [Keysym.altL])
         try await until("the view scrolled back") { [self] in session.displayOffset > 0 }
         guard let word = locate("keep this selected") else { throw CheckFailure("the text is not in view") }
         await clickGap()

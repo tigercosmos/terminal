@@ -108,14 +108,14 @@ extension PanelGitSuites {
             #expect(!GitCommitRules.canCommit(model, message: "  \n", includeAll: true))
             #expect(GitCommitRules.canAmend(model, message: "Work", includeAll: false))
             #expect(GitCommitRules.commitButtonTitle(model) == GitText.commitStaged)
-            #expect(GitCommitRules.placeholder(model) == "Message (stage changes to use Ctrl+Return, or choose Amend)")
+            #expect(GitCommitRules.placeholder(model) == "Message (stage changes to use Alt+Return, or choose Amend)")
 
             try repo.git("add", "README.md")
             model = try await synced(repo.path)
             #expect(GitCommitRules.canCommit(model, message: "Work", includeAll: false))
             #expect(GitCommitRules.commitButtonTitle(model) == GitText.commitStagedFiles(1))
-            #expect(GitCommitRules.placeholder(model) == "Message (Ctrl+Return to commit on “main”)")
-            #expect(GitText.commitHelp == "Commit staged changes (Ctrl+Return)")
+            #expect(GitCommitRules.placeholder(model) == "Message (Alt+Return to commit on “main”)")
+            #expect(GitText.commitHelp == "Commit staged changes (Alt+Return)")
         }
 
         @Test func emptyRepositoryHasABranchButNoHead() async throws {
@@ -131,7 +131,7 @@ extension PanelGitSuites {
             // Nothing to amend before the first commit.
             #expect(!GitCommitRules.canAmend(model, message: "First", includeAll: true))
             #expect(GitCommitRules.canCommit(model, message: "First", includeAll: true))
-            #expect(GitCommitRules.placeholder(model) == "Message (stage changes to use Ctrl+Return)")
+            #expect(GitCommitRules.placeholder(model) == "Message (stage changes to use Alt+Return)")
             #expect(GitTracking.text(model) == GitText.unpublishedBranch)
         }
 

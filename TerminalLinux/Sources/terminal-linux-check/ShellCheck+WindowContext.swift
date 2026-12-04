@@ -155,7 +155,7 @@ extension ShellCheck {
         let opened = try unwrap(shell.windows.last, "New Window's window")
         let openedTabs = tabs(opened)
         expect(shell.windows.count == 2 && shell.frontWindow === opened, "New Window's window is the front one at once")
-        input.tap(UInt(Character("t").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(Character("t").asciiValue!), holding: [Keysym.altL])
         try await until("New Session from the key") { tabs(first) != before || tabs(opened) != openedTabs }
         expect(
             tabs(first) == before + 1 && tabs(opened) == openedTabs,
@@ -195,7 +195,7 @@ extension ShellCheck {
     /// after it maps, and which would undo a focus move made before.
     private func openSettings() async throws -> SettingsWindow {
         let input = try unwrap(input, "the injector")
-        input.tap(UInt(Character(",").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character(",").asciiValue!), holding: [Keysym.altL])
         try await until("the settings window to have the keyboard") {
             SettingsWindow.current.map {
                 gtk_widget_get_mapped($0.window) != 0 && gtk_window_is_active(terminal_gtk_window($0.window)) != 0
@@ -244,7 +244,7 @@ extension ShellCheck {
         project.close(project.tabs[0])
         try await until("the first tab to close") { project.tabs.count == 2 }
         try await until("the menu to close") { openMenu() == nil }
-        expect(true, "a tab it numbers closing closes the open menu, whose Alt+2 would now select another tab")
+        expect(true, "a tab it numbers closing closes the open menu, whose Ctrl+2 would now select another tab")
         activate(menuEntry: tabEntry)
         try await until("a tab to be selected") { project.selectedTabID == beta.id }
         await settle(0.2)

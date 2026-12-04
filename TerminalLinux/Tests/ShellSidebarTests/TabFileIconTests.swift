@@ -30,7 +30,6 @@ struct TabFileIconTests {
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         drainMainLoop()
         let project = try #require(workspace.selectedProject)
-        let pages = try #require(tabs.pages(for: project))
         let terminalTab = try #require(project.tabs.first)
 
         // Opened, not read: the icon is the name's alone.
@@ -44,20 +43,19 @@ struct TabFileIconTests {
             adw_style_manager_set_color_scheme(manager, original)
             drainMainLoop()
         }
-        let scale = gtk_widget_get_scale_factor(pages.tabViewWidget)
+        let scale = gtk_widget_get_scale_factor(tabs.tabBar)
         for (scheme, variant) in [(ADW_COLOR_SCHEME_FORCE_DARK, "next"), (ADW_COLOR_SCHEME_FORCE_LIGHT, "next_light")] {
             adw_style_manager_set_color_scheme(manager, scheme)
             drainMainLoop()
-            let icon = try #require(pages.page(for: fileTab.id).flatMap(adw_tab_page_get_icon))
-            #expect(icon == FileTypeIcons.texture(for: FileTypeIcons.Key(variant: variant, size: 16, scale: scale)),
+            let icon = try #require(Self.picture(on: fileTab, in: tabs))
+            #expect(icon == FileTypeIcons.texture(for: FileTypeIcons.Key(variant: variant, size: 14, scale: scale)),
                     "\(variant)")
         }
 
         // A terminal keeps the theme's terminal symbol.
-        let terminalIcon = try #require(pages.page(for: terminalTab.id).flatMap(adw_tab_page_get_icon))
-        #expect(!Self.isTexture(terminalIcon))
-        let names = g_themed_icon_get_names(terminalIcon)
-        #expect(names?[0].map { String(cString: $0) } == ContentKind.terminal.iconName)
+        let terminalIcon = try #require(tabs.stripTab(terminalTab.id)?.icon)
+        #expect(Self.picture(on: terminalTab, in: tabs) == nil)
+        #expect(gtk_image_get_icon_name(terminal_gtk_image(terminalIcon)).map { String(cString: $0) } == ContentKind.terminal.iconName)
 
         // The switcher's card names the same path.
         #expect(TabCard.icon(for: fileTab.focusedContent) == .file(path: path))
@@ -75,21 +73,20 @@ struct TabFileIconTests {
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         drainMainLoop()
         let project = try #require(workspace.selectedProject)
-        let pages = try #require(tabs.pages(for: project))
         let file = project.openFile("/nowhere/Sources/main.rs")
         drainMainLoop()
         let fileTab = try #require(project.tabs.first { $0.focusedContent?.id == file.id })
-        let scale = gtk_widget_get_scale_factor(pages.tabViewWidget)
-        func icon() -> OpaquePointer? { pages.page(for: fileTab.id).flatMap(adw_tab_page_get_icon) }
-        #expect(icon() == FileTypeIcons.texture(for: FileTypeIcons.Key(variant: "rust", size: 16, scale: scale)))
+        let scale = gtk_widget_get_scale_factor(tabs.tabBar)
+        func icon() -> OpaquePointer? { Self.picture(on: fileTab, in: tabs) }
+        #expect(icon() == FileTypeIcons.texture(for: FileTypeIcons.Key(variant: "rust", size: 14, scale: scale)))
 
         // As GTK says it when the window lands on the other display.
-        pages.scaleFactor = { scale + 1 }
-        g_object_notify(UnsafeMutableRawPointer(pages.tabViewWidget).assumingMemoryBound(to: GObject.self), "scale-factor")
+        tabs.strip.scaleFactor = { scale + 1 }
+        g_object_notify(UnsafeMutableRawPointer(tabs.tabBar).assumingMemoryBound(to: GObject.self), "scale-factor")
         drainMainLoop()
         let redrawn = try #require(icon())
-        #expect(redrawn == FileTypeIcons.texture(for: FileTypeIcons.Key(variant: "rust", size: 16, scale: scale + 1)))
-        #expect(gdk_texture_get_width(redrawn) == 16 * (scale + 1))
+        #expect(redrawn == FileTypeIcons.texture(for: FileTypeIcons.Key(variant: "rust", size: 14, scale: scale + 1)))
+        #expect(gdk_texture_get_width(redrawn) == 14 * (scale + 1))
     }
 
     /// A comparison spans a tree: its card keeps the comparison symbol, as
@@ -102,7 +99,11 @@ struct TabFileIconTests {
         #expect(TabCard.icon(for: nil) == .named(ContentKind.terminal.iconName))
     }
 
-    private static func isTexture(_ icon: OpaquePointer) -> Bool {
-        g_type_check_instance_is_a(UnsafeMutablePointer<GTypeInstance>(icon), gdk_texture_get_type()) != 0
+    /// The picture `tab`'s icon shows in the strip, when it shows one
+    /// rather than a themed symbol.
+    private static func picture(on tab: PaneTab, in tabs: ProjectTabsView) -> OpaquePointer? {
+        guard let image = tabs.stripTab(tab.id)?.icon,
+              gtk_image_get_storage_type(terminal_gtk_image(image)) == GTK_IMAGE_PAINTABLE else { return nil }
+        return gtk_image_get_paintable(terminal_gtk_image(image))
     }
 }

@@ -79,10 +79,11 @@ extension ShellCheck {
             mappedLabels(in: window.sidebar.widget).contains(cut) && mappedLabels(in: window.tabs.widget).contains(cut)
         }
         expect(true, "and in the sidebar's row and the pane's header")
-        // A split tab's strip title is cut shorter still, before its count.
+        // The strip's tab ellipsizes it, at macOS's width cap.
+        let stripWidth = window.tabs.stripTab(tab.id).map { gtk_widget_get_width($0.widget) } ?? 0
         expect(
-            stripTitle(of: tab, in: project)?.hasPrefix(String(repeating: "x", count: 21) + "…") == true,
-            "and in the strip (\(stripTitle(of: tab, in: project) ?? ""))"
+            stripTitle(of: tab, in: project) == cut && stripWidth > 0 && stripWidth < 320,
+            "and in the strip, its tab no wider than the cap (\(stripWidth) pixels)"
         )
         try await shoot("program-title-long")
     }

@@ -136,6 +136,8 @@ extension ShellCheck {
         activate("resize-pane-left")
         try await until("a resize") { [self] in fractions(tab.layout).contains { abs($0 - 0.5) > 0.01 } }
         expect(true, "Resize Pane moves a divider")
+        // On once the window's commands follow the resize, a turn later.
+        try await until("Equalize Panes to come on") { [self] in isActionEnabled("equalize-panes") }
         activate("equalize-panes")
         try await until("equal panes") { [self] in fractions(tab.layout).allSatisfy { abs($0 - 0.5) < 0.001 } }
         expect(true, "Equalize Panes evens every split")
@@ -308,7 +310,7 @@ extension ShellCheck {
         try await placeAndFocusWindow()
         try await until("the terminal to have the keyboard") { gtk_widget_has_focus(surface.pane.drawingArea) != 0 }
         try await untilPrompt(session)
-        input.tap(UInt(Character("f").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(Character("f").asciiValue!), holding: [Keysym.altL])
         // Over the selected "find-me", so the field shows whether they came.
         input.type("find-m")
         input.tap(Keysym.returnKey)
@@ -319,7 +321,7 @@ extension ShellCheck {
         let lastLine = text(session).split(separator: "\n").last.map(String.init) ?? ""
         expect(
             lastLine == "$" && !text(session).contains("command not found"),
-            "keys typed straight after Ctrl+Shift+F, Return included, go to the field and not the shell (\(lastLine))"
+            "keys typed straight after Alt+F, Return included, go to the field and not the shell (\(lastLine))"
         )
         input.tap(Keysym.escape)
         input.type("echo AFTER-$((20+22))")
@@ -1070,7 +1072,7 @@ extension ShellCheck {
         // The last through the palette, which leaves the keyboard for the
         // layout to place — and no pane is left to take it.
         try await placeAndFocusWindow()
-        input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.altL])
         try await until("the palette") { [self] in paletteWindow() != nil }
         let palette = try unwrap(paletteWindow(), "the palette's window")
         input.focus(try unwrap(xid(of: palette), "the palette's X window"))
@@ -1218,17 +1220,14 @@ extension ShellCheck {
         return position == UInt32(GTK_INVALID_LIST_POSITION) ? nil : Int(position)
     }
 
-    private var tabView: OpaquePointer? {
-        adw_tab_bar_get_view(terminal_gtk_adw_tab_bar(UnsafeMutableRawPointer(window.tabs.tabBar)))
-    }
-
+    /// How many tabs the strip shows.
     func tabBarPageCount() -> Int {
-        tabView.map { Int(adw_tab_view_get_n_pages($0)) } ?? 0
+        window.tabs.stripTabs.count
     }
 
+    /// Where the strip's selected tab is.
     func tabBarSelectedIndex() -> Int? {
-        guard let tabView, let page = adw_tab_view_get_selected_page(tabView) else { return nil }
-        return Int(adw_tab_view_get_page_position(tabView, page))
+        window.tabs.stripTabs.firstIndex { $0.isSelected }
     }
 
     func adwFlapRevealed() -> Bool {

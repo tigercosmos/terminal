@@ -625,11 +625,11 @@ extension ShellCheck {
         input.tap(Keysym.home, holding: [Keysym.controlL])
         input.type("edited ")
         try await until("the edit") { file.isDirty }
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("the remote save", timeout: 10) { !file.isDirty && !file.document.isSaving }
         expect(
             (try? String(contentsOfFile: remoteFile, encoding: .utf8)) == "edited on the far side, changed\n",
-            "Ctrl+S saves it back over ssh"
+            "Alt+S saves it back over ssh"
         )
         // The connection drops half-way through a save's upload: the host's
         // file is exactly as it was, nothing is left beside it, and the
@@ -637,7 +637,7 @@ extension ShellCheck {
         FileManager.default.createFile(atPath: "\(server.directory)/cut-next-upload", contents: nil)
         input.type("lost ")
         try await until("dirty for the cut save") { file.isDirty }
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("the cut save to fail", timeout: 15) {
             !file.document.isSaving && file.document.saveError != nil
         }
@@ -655,7 +655,7 @@ extension ShellCheck {
         chmod(remoteFile, 0o640)
         var before = stat()
         _ = stat(remoteFile, &before)
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("the save after the cut one", timeout: 10) { !file.isDirty && !file.document.isSaving }
         var after = stat()
         _ = stat(remoteFile, &after)
@@ -669,7 +669,7 @@ extension ShellCheck {
         try Data("changed over there\n".utf8).write(to: URL(fileURLWithPath: remoteFile))
         input.type("again ")
         try await until("dirty again") { file.isDirty }
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("the conflict", timeout: 10) { file.document.saveConflict && editor.barMessage == file.document.saveError }
         expect(
             (try? String(contentsOfFile: remoteFile, encoding: .utf8)) == "changed over there\n",

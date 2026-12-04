@@ -396,11 +396,11 @@ import WorkspaceModel
 
     // MARK: - The command
 
-    /// Ctrl+Shift+I toggles the panel; the menu and the palette offer it
+    /// Shift+Alt+I toggles the panel, the Mac's ⇧⌘I; the menu and the palette offer it
     /// once the panel is registered.
     @Test func theToggleTakesItsKey() throws {
         let command = try #require(Command.named(.toggleInfoPanel))
-        #expect(command.accelerators == ["<Control><Shift>i"])
+        #expect(command.accelerators == ["<Shift><Alt>i"])
     }
 
     // MARK: - The editor

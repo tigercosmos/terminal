@@ -13,7 +13,7 @@ import GtkInterop
 import PaneGlyphs
 import WorkspaceModel
 
-/// The settings window (Ctrl+,): an `AdwPreferencesWindow` over
+/// The settings window (Alt+,): an `AdwPreferencesWindow` over
 /// `AppSettings`, one page of groups in the macOS form's order.
 ///
 /// Two-way: a row writes its property as it changes, and every row follows
@@ -385,15 +385,15 @@ public final class SettingsWindow {
         )
     }
 
-    /// Ctrl+W, the GNOME key for closing a window — ⌘W on macOS — and
-    /// Escape, as a dialog closes. Bubble phase on the window, so a focused
-    /// search entry or open combo popover takes Escape first. The window is
-    /// not an application window, so the app's own accelerators (Ctrl+Shift+W
-    /// and the rest) never fire in it.
+    /// Alt+W, macOS's ⌘W with Alt for ⌘, and Escape, as a dialog closes.
+    /// Bubble phase on the window, so a focused search entry or open combo
+    /// popover takes Escape first. The window is not an application window,
+    /// so the app's own accelerators (Close Pane's Alt+W among them) never
+    /// fire in it.
     private func installCloseShortcuts() {
         let controller = gtk_shortcut_controller_new()!
         let typed = terminal_gtk_shortcut_controller(UnsafeMutableRawPointer(controller))
-        for trigger in ["<Control>w", "Escape"] {
+        for trigger in ["<Alt>w", "Escape"] {
             let shortcut = gtk_shortcut_new(
                 gtk_shortcut_trigger_parse_string(trigger), gtk_named_action_new("window.close")
             )

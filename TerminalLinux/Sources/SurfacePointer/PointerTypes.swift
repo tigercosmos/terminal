@@ -239,7 +239,7 @@ public nonisolated enum PointerAction: Equatable, Sendable {
     /// `terminal_alacritty_selection_text` and, when it is not empty, put it
     /// on the PRIMARY selection.
     case publishPrimarySelection
-    /// Read PRIMARY and paste it, through the same encoding a Ctrl+Shift+V
+    /// Read PRIMARY and paste it, through the same encoding an Alt+V
     /// paste uses.
     case pastePrimarySelection
     /// `terminal_alacritty_scroll`, positive toward older output. Already

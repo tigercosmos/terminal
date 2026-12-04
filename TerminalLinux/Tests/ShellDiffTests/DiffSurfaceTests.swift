@@ -147,7 +147,7 @@ struct DiffSurfaceTests {
             surface.oldColumn.contentHeight == expected && surface.newColumn.contentHeight == expected
         })
 
-        // Saving writes the buffer, through the surface's own Ctrl+S action.
+        // Saving writes the buffer, through the surface's own Alt+S action.
         #expect(Widgets.activateAction(surface.widget, "diff.save-file"))
         #expect(try repo.read("file.swift") == "a\none\ntwo\nthree\nb\nc\n")
         #expect(!surface.compare.isDirty)

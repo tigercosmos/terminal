@@ -42,7 +42,7 @@ enum DiffText {
             }
             // Not in the macOS catalog: macOS names ⌘S here.
             return AppLocalization.string(
-                "Your working tree — edit here and press Ctrl+S to save",
+                "Your working tree — edit here and press Alt+S to save",
                 comment: "Compare header tooltip for the editable column."
             )
         }

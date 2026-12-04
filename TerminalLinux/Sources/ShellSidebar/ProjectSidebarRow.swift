@@ -13,7 +13,7 @@ import ShellInterfaces
 import WorkspaceModel
 
 /// One project in the sidebar list: folder icon, name (or the rename field),
-/// subtitle, marks, and a trailing slot holding the Ctrl+Alt+N hint or, under
+/// subtitle, marks, and a trailing slot holding the Alt+N hint or, under
 /// the pointer, a close button — the macOS row, which keeps that slot a fixed
 /// width so a hover never reflows the row while titles stream in.
 ///
@@ -41,7 +41,7 @@ final class ProjectSidebarRow {
     let marks: UnsafeMutablePointer<GtkWidget>
     let unsavedMark: UnsafeMutablePointer<GtkWidget>
     let agentBadge = AgentBadge()
-    /// The Ctrl+Alt+N hint, or the close button under the pointer.
+    /// The Alt+N hint, or the close button under the pointer.
     private let trailing: UnsafeMutablePointer<GtkWidget>
     let hintLabel: UnsafeMutablePointer<GtkWidget>
     let closeButton: UnsafeMutablePointer<GtkWidget>

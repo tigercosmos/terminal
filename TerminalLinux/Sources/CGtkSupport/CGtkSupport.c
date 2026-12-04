@@ -213,6 +213,10 @@ void terminal_accessible_set_selected(GtkAccessible *accessible, gboolean select
     gtk_accessible_update_state(accessible, GTK_ACCESSIBLE_STATE_SELECTED, selected, -1);
 }
 
+GtkWidget *terminal_box_new_with_role(GtkOrientation orientation, int spacing, GtkAccessibleRole role) {
+    return g_object_new(GTK_TYPE_BOX, "orientation", orientation, "spacing", spacing, "accessible-role", role, NULL);
+}
+
 void terminal_accessible_set_labelled_by(GtkAccessible *accessible, GtkAccessible *label) {
     // The relation's value is a NULL-terminated list of accessibles.
     gtk_accessible_update_relation(accessible, GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL, -1);

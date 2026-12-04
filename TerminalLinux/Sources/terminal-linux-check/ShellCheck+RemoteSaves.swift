@@ -213,7 +213,7 @@ extension ShellCheck {
         let (hungTab, hungEditor) = try await openRemote(hung, on: destination, host: host, expecting: "before the hang-up\n")
         try Data(hung.utf8).write(to: URL(fileURLWithPath: "\(server.directory)/hup-after-write"))
         try await editAndSave(hungEditor, typing: "kept ")
-        // Ctrl+S, or — should the key land before the editor has the
+        // Alt+S, or — should the key land before the editor has the
         // edit — the editor's own Save, which is what the key runs.
         let used = "\(server.directory)/hup-after-write.used"
         let started: ()? = try? await until("the save to start", timeout: 3) {
@@ -252,7 +252,7 @@ extension ShellCheck {
         return (file, editor)
     }
 
-    /// Types `text` at the start of the file and presses Ctrl+S.
+    /// Types `text` at the start of the file and presses Alt+S.
     private func editAndSave(_ editor: FileSurface, typing text: String) async throws {
         let input = try unwrap(input, "the injector")
         try await placeAndFocusWindow()
@@ -261,7 +261,7 @@ extension ShellCheck {
         input.tap(Keysym.home, holding: [Keysym.controlL])
         input.type(text)
         try await until("the edit") { editor.document.isDirty }
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
     }
 
     private func contents(_ path: String) -> String? { try? String(contentsOfFile: path, encoding: .utf8) }

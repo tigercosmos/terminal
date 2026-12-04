@@ -28,7 +28,7 @@ import WorkspaceModel
 ///
 /// libadwaita 1.1 has no split view, so the sidebar is an `AdwFlap` that
 /// never folds, revealed while `workspace.isLeftSidebarVisible` — set from
-/// either side: the header's toggle and Ctrl+Shift+B change the model, and
+/// either side: the header's toggle and Alt+B change the model, and
 /// the model moves the flap. A strip at the sidebar's edge resizes it within
 /// macOS's 160–400 limits.
 ///
@@ -158,9 +158,6 @@ package final class MainWindow {
         gtk_widget_set_tooltip_text(sidebarToggle, Self.tooltip(AppText.toggleLeftSidebar, .toggleLeftSidebar))
         // A click must not leave focus on the button: the terminal keeps it.
         gtk_widget_set_focus_on_click(sidebarToggle, 0)
-        // libadwaita's style for a tab bar inside another bar: no backdrop
-        // of its own over the header's.
-        gtk_widget_add_css_class(tabs.tabBar, "inline")
 
         menuButton = gtk_menu_button_new()!
         AppCommands.installPrimaryMenu(on: menuButton, workspace: workspace)
@@ -217,7 +214,7 @@ package final class MainWindow {
         connectSignals()
     }
 
-    /// "Toggle Left Sidebar (Shift+Ctrl+B)", as the macOS tooltip reads.
+    /// "Toggle Left Sidebar (Alt+B)", as the macOS tooltip reads.
     private static func tooltip(_ title: String, _ command: CommandID) -> String {
         guard let accel = Command.named(command)?.accelerators.first,
               let key = ActionTable.label(forAccel: accel) else { return title }

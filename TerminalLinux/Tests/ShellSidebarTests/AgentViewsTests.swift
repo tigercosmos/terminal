@@ -200,7 +200,7 @@ struct AgentViewsTests {
         #expect(gtk_widget_get_visible(section.widget) != 0)
     }
 
-    @Test func aTabsIndicatorAndAttentionLineFollowItsAgents() throws {
+    @Test func aTabsBadgeFollowsItsAgents() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
         let (workspace, _) = makeWorkspace(projects: 1)
@@ -212,37 +212,26 @@ struct AgentViewsTests {
         let window = host(Widgets.box(GTK_ORIENTATION_VERTICAL, [tabs.tabBar, tabs.widget]))
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         drainMainLoop()
-        let pages = try #require(tabs.projectPages[project.id])
-        let page = try #require(pages.page(for: project.tabs[0].id))
-        #expect(adw_tab_page_get_indicator_icon(page) == nil)
+        let first = project.tabs[0].id
+        #expect(tabs.stripTab(first)?.agent == nil)
 
-        func iconName() -> String? {
-            guard let icon = adw_tab_page_get_indicator_icon(page),
-                  let names = g_themed_icon_get_names(icon), let first = names[0]
-            else { return nil }
-            return String(cString: first)
-        }
         agents.badges[project.tabs[0].sessions[0].id] = AgentBadgeState(phase: .working)
         agents.source.changed()
         drainMainLoop()
-        #expect(iconName() == "emblem-synchronizing-symbolic")
-        #expect(adw_tab_page_get_needs_attention(page) == 0)
-        #expect(String(cString: adw_tab_page_get_tooltip(page)).hasSuffix("\nAgent working"))
+        #expect(tabs.stripTab(first)?.agent?.phase == .working)
+        #expect(tabs.stripTab(first)?.tooltip?.hasSuffix("\nAgent working") == true)
 
         agents.badges[project.tabs[0].sessions[0].id] = AgentBadgeState(phase: .blocked)
         agents.source.changed()
         drainMainLoop()
-        #expect(iconName() == "dialog-warning-symbolic")
-        #expect(adw_tab_page_get_needs_attention(page) != 0)
+        #expect(tabs.stripTab(first)?.agent?.phase == .blocked)
         // The other tab has none.
-        let second = try #require(pages.page(for: project.tabs[1].id))
-        #expect(adw_tab_page_get_indicator_icon(second) == nil)
+        #expect(tabs.stripTab(project.tabs[1].id)?.agent == nil)
 
         agents.badges = [:]
         agents.source.changed()
         drainMainLoop()
-        #expect(adw_tab_page_get_indicator_icon(page) == nil)
-        #expect(adw_tab_page_get_needs_attention(page) == 0)
+        #expect(tabs.stripTab(first)?.agent == nil)
     }
 
     @Test func aBadgeSaysItsStateInWordsShapeAndColour() {

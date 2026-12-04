@@ -33,13 +33,19 @@ extension TerminalPane {
     ) -> Bool {
         let unicode = gdk_keyval_to_unicode(keyval)
         let control = state & GDKKeyTranslation.ModifierBit.control != 0
-        let asciiFallback = control
+        let alt = state & GDKKeyTranslation.ModifierBit.alt != 0
+        let asciiFallback = control || alt
             ? asciiCharacter(keycode: keycode, shifted: state & GDKKeyTranslation.ModifierBit.shift != 0)
             : 0
         let press = GDKKeyTranslation.translate(
             keyval: keyval, state: state, unicode: unicode, asciiFallback: asciiFallback
         )
-        if let shortcut = shortcuts.first(where: { $0.trigger.matches(press) }) {
+        // The pane's own keys (Alt+C, Alt+V) by the key's Latin letter, as
+        // GTK matches the app's accelerators on any layout.
+        let shortcutPress = GDKKeyTranslation.shortcutPress(
+            keyval: keyval, state: state, unicode: unicode, asciiFallback: asciiFallback
+        )
+        if let shortcut = shortcuts.first(where: { $0.trigger.matches(shortcutPress) }) {
             shortcut.action(self)
             return true
         }
@@ -129,7 +135,8 @@ extension TerminalPane {
     public var isComposing: Bool { !preeditText.isEmpty }
 
     /// The ASCII character this hardware key types in the first layout that
-    /// has one, for Ctrl combinations on non-Latin layouts.
+    /// has one, for Ctrl combinations and the pane's Alt shortcuts on
+    /// non-Latin layouts.
     private func asciiCharacter(keycode: UInt32, shifted: Bool) -> UInt32 {
         guard let display = gtk_widget_get_display(drawingArea) else { return 0 }
         var keys: UnsafeMutablePointer<GdkKeymapKey>?

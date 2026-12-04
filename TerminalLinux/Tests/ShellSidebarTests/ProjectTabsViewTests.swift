@@ -34,19 +34,20 @@ struct ProjectTabsViewTests {
         try #require(tabs.pages(for: project))
     }
 
-    /// Page order by tab ID, read back from the tab view itself.
-    private func pageTabIDs(_ pages: ProjectPages) -> [UUID] {
-        (0..<adw_tab_view_get_n_pages(pages.tabView)).compactMap {
-            adw_tab_view_get_nth_page(pages.tabView, $0).flatMap(pages.tabID(for:))
-        }
+    /// Tab order, read back from the strip.
+    private func stripTabIDs(_ tabs: ProjectTabsView) -> [UUID] {
+        tabs.stripTabs.map(\.tabID)
     }
 
-    private func selectedTabID(_ pages: ProjectPages) -> UUID? {
-        adw_tab_view_get_selected_page(pages.tabView).flatMap(pages.tabID(for:))
+    /// The tab the strip marks selected, when the page shown is its.
+    private func selectedTabID(_ tabs: ProjectTabsView, _ pages: ProjectPages) -> UUID? {
+        guard let selected = tabs.stripTabs.first(where: \.isSelected)?.tabID,
+              pages.shownPage == pages.page(for: selected) else { return nil }
+        return selected
     }
 
-    private func title(_ pages: ProjectPages, _ tabID: UUID) -> String? {
-        pages.page(for: tabID).flatMap { adw_tab_page_get_title($0) }.map { String(cString: $0) }
+    private func title(_ tabs: ProjectTabsView, _ tabID: UUID) -> String? {
+        tabs.stripTab(tabID)?.title
     }
 
     @Test func pagesFollowCreateCloseReorderRenameAndSelect() throws {
@@ -59,7 +60,7 @@ struct ProjectTabsViewTests {
         let project = try #require(workspace.selectedProject)
         let pages = try pages(tabs, project)
 
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
+        #expect(stripTabIDs(tabs) == project.tabs.map(\.id))
         #expect(pages.children == project.tabs.map { contents.widget(for: $0.id)! })
 
         // Create: next to the selected tab, selected.
@@ -69,8 +70,8 @@ struct ProjectTabsViewTests {
         project.newSession()
         drainMainLoop()
         #expect(project.tabs.count == 4)
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
-        #expect(selectedTabID(pages) == project.selectedTabID)
+        #expect(stripTabIDs(tabs) == project.tabs.map(\.id))
+        #expect(selectedTabID(tabs, pages) == project.selectedTabID)
         #expect(contents.made.count == 4, "one content per tab, made once")
         let childrenByTab = Dictionary(uniqueKeysWithValues: project.tabs.map { ($0.id, contents.widget(for: $0.id)!) })
 
@@ -78,33 +79,25 @@ struct ProjectTabsViewTests {
         let first = project.tabs[0]
         surfaces.setTitle("htop", of: first.sessions.first)
         drainMainLoop()
-        #expect(title(pages, first.id) == "htop")
+        #expect(title(tabs, first.id) == "htop")
         first.rename(to: "Monitor")
         drainMainLoop()
-        #expect(title(pages, first.id) == "Monitor")
+        #expect(title(tabs, first.id) == "Monitor")
 
-        // Reorder, model to view: the same children move.
+        // Reorder: the strip follows, its tab widgets moved rather than
+        // made again, and no page child is touched.
+        let itemsBefore = Dictionary(uniqueKeysWithValues: tabs.stripTabs.map { ($0.tabID, $0.widget) })
         project.moveTab(project.tabs[3].id, to: project.tabs[0].id)
         drainMainLoop()
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
+        #expect(stripTabIDs(tabs) == project.tabs.map(\.id))
+        #expect(tabs.stripTabs.allSatisfy { itemsBefore[$0.tabID] == $0.widget })
         #expect(pages.children == project.tabs.map { childrenByTab[$0.id]! })
 
-        // Reorder, view to model: what a drag in the bar (or its
-        // Ctrl+Shift+arrows) does to the tab view.
-        let moved = project.tabs[0].id
-        #expect(adw_tab_view_reorder_page(pages.tabView, pages.page(for: moved), 2) != 0)
-        #expect(project.tabs.map(\.id) == pageTabIDs(pages), "the model took the tab bar's order")
-        #expect(project.tabs[2].id == moved)
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
-        #expect(pages.children == project.tabs.map { childrenByTab[$0.id]! })
-
-        // Select, both ways.
-        adw_tab_view_set_selected_page(pages.tabView, pages.page(for: project.tabs[1].id))
-        #expect(project.selectedTabID == project.tabs[1].id)
+        // Select: the strip marks it and the stack shows its page.
         project.select(index: 3)
         drainMainLoop()
-        #expect(selectedTabID(pages) == project.tabs[3].id)
+        #expect(selectedTabID(tabs, pages) == project.tabs[3].id)
+        #expect(tabs.stripTabs.filter(\.isSelected).count == 1)
 
         // Close, model to view.
         let closing = project.tabs[3]
@@ -113,16 +106,16 @@ struct ProjectTabsViewTests {
         weak let closingContent = contents.content(for: closing.id)
         project.close(closing)
         drainMainLoop()
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
-        #expect(selectedTabID(pages) == project.selectedTabID)
+        #expect(stripTabIDs(tabs) == project.tabs.map(\.id))
+        #expect(selectedTabID(tabs, pages) == project.selectedTabID)
         #expect(watch.isFinalized, "the page's child goes with the page")
         #expect(closingContent == nil, "and the view it owned with it")
         #expect(pages.children == project.tabs.map { childrenByTab[$0.id]! })
     }
 
-    /// The close button and middle-click ask the tab view to close a page;
-    /// the view hands that to the model and removes nothing itself.
-    @Test func closingFromTheBarGoesThroughTheModel() throws {
+    /// A tab's close button asks the model to close it; the strip and the
+    /// pages remove nothing themselves, and follow once the model has.
+    @Test func closingFromTheStripGoesThroughTheModel() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
         let (workspace, _) = makeWorkspace(projects: 1)
@@ -136,28 +129,22 @@ struct ProjectTabsViewTests {
         let pages = try pages(tabs, project)
         let target = project.tabs[1]
 
-        adw_tab_view_close_page(pages.tabView, pages.page(for: target.id))
+        let item = try #require(tabs.strip.items[target.id])
+        // What a click on it ends in.
+        terminal_button_emit_clicked(terminal_gtk_button(item.closeButton))
         #expect(!project.tabs.contains { $0 === target }, "the model closed it")
-        #expect(adw_tab_view_get_n_pages(pages.tabView) == 3, "the page waits for the model's render")
+        #expect(pages.children.count == 2 && pages.page(for: target.id) != nil, "the page waits for the model's render")
         drainMainLoop()
-        #expect(adw_tab_view_get_n_pages(pages.tabView) == 2)
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
-
-        // A page refused once can still be closed again: the tab view's
-        // "closing" flag was cleared by the refusal.
-        let next = project.tabs[0]
-        adw_tab_view_close_page(pages.tabView, pages.page(for: next.id))
-        #expect(!project.tabs.contains { $0 === next })
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
+        #expect(pages.page(for: target.id) == nil)
+        #expect(stripTabIDs(tabs) == project.tabs.map(\.id))
 
         // The last tab closing leaves the project open and empty, as on
         // macOS, showing "No open sessions".
         project.closeAll()
         drainMainLoop()
-        #expect(adw_tab_view_get_n_pages(pages.tabView) == 0)
+        #expect(tabs.stripTabs.isEmpty)
         #expect(gtk_widget_get_visible(pages.emptyState) != 0)
-        #expect(gtk_widget_get_visible(pages.tabViewWidget) == 0)
+        #expect(gtk_widget_get_visible(pages.stack) == 0)
         #expect(workspace.projects.count == 1)
     }
 
@@ -179,14 +166,14 @@ struct ProjectTabsViewTests {
         let made = contents.made.count
 
         #expect(gtk_stack_get_visible_child(terminal_gtk_stack(tabs.stack)) == pagesTwo.container)
-        #expect(adw_tab_bar_get_view(tabs.tabBarObject) == pagesTwo.tabView)
+        #expect(stripTabIDs(tabs) == two.tabs.map(\.id))
 
         for project in [one, two, one] {
             workspace.select(projectID: project.id)
             drainMainLoop()
             let pages = try self.pages(tabs, project)
             #expect(gtk_stack_get_visible_child(terminal_gtk_stack(tabs.stack)) == pages.container)
-            #expect(adw_tab_bar_get_view(tabs.tabBarObject) == pages.tabView)
+            #expect(stripTabIDs(tabs) == project.tabs.map(\.id))
         }
         #expect(contents.made.count == made, "no tab content was made again")
         #expect(pagesOne.children == childrenOne)
@@ -195,7 +182,7 @@ struct ProjectTabsViewTests {
             #expect(gtk_widget_get_parent(child) != nil, "never unparented")
         }
 
-        // Closing a project drops its tab view and every child in it.
+        // Closing a project drops its pages and every child in them.
         let watches = childrenTwo.map { FinalizationWatch($0) }
         workspace.close(two)
         drainMainLoop()
@@ -203,71 +190,64 @@ struct ProjectTabsViewTests {
         #expect(watches.allSatisfy { $0.isFinalized })
         #expect(pagesOne.children == childrenOne)
 
-        // No projects: the bar is empty and the content offers a new one.
+        // No projects: the strip is empty and the content offers a new one.
         workspace.close(one)
         drainMainLoop()
-        #expect(adw_tab_bar_get_view(tabs.tabBarObject) == nil)
+        #expect(tabs.stripTabs.isEmpty)
         #expect(gtk_stack_get_visible_child(terminal_gtk_stack(tabs.stack)) == tabs.noProjects)
         #expect(gtk_widget_get_sensitive(tabs.newSessionButton) == 0)
     }
 
-    /// libadwaita 1.1 binds Ctrl+Tab, Ctrl+PageUp/PageDown, Ctrl+Home/End,
-    /// their Shift forms and Alt+0–9 on every tab view. None of them may be
-    /// left: the command table owns those keys. A bare tab view in the same
-    /// kind of window shows the check would see them.
-    @Test func tabViewShortcutsAreGone() throws {
+    /// Neither the strip nor the pages bind a key of their own in managed
+    /// or global scope, which would fire with a terminal focused: the
+    /// command table owns the tab keys, and libadwaita's tab view would
+    /// otherwise have bound its own: Ctrl+Tab, Ctrl+PageUp/PageDown and
+    /// Alt+digits.
+    @Test func theStripAndPagesBindNoKeys() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
-        let adwaitaDefaults = [
-            "<Control>Tab", "<Control><Shift>Tab", "<Control>Page_Up", "<Control>Page_Down",
-            "<Control>Home", "<Control>End", "<Control><Shift>Page_Up", "<Control><Shift>Page_Down",
-            "<Control><Shift>Home", "<Control><Shift>End", "<Alt>1", "<Alt>9", "<Alt>0",
-        ].compactMap(normalizedKey)
-        func boundKeys(_ triggers: [String]) -> Set<String> {
-            Set(triggers.flatMap { entry -> [String] in
-                // "scope: <Control>Page_Down|<Control>KP_Page_Down"
-                let trigger = entry.split(separator: ":", maxSplits: 1).last.map(String.init) ?? ""
-                return trigger.split(separator: "|").compactMap {
-                    normalizedKey($0.trimmingCharacters(in: .whitespaces))
-                }
-            })
-        }
-
-        // The control: a tab view as libadwaita makes it, in a window.
-        let bare = adw_tab_view_new()!
-        let bareWidget = terminal_gtk_widget(UnsafeMutableRawPointer(bare))!
-        let bareWindow = host(bareWidget)
-        defer { gtk_window_destroy(terminal_gtk_window(bareWindow)) }
-        let bareKeys = boundKeys(shortcutTriggers(under: bareWidget))
-        #expect(adwaitaDefaults.allSatisfy(bareKeys.contains), "the check sees libadwaita's keys")
-
-        // Ours, with pages, in a window: every project's tab view.
         let (workspace, _) = makeWorkspace(projects: 2)
         workspace.projects[0].newSession()
         let contents = FakeContentFactory()
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
+        // The fake contents bind nothing, so whatever is found is ours.
+        let local = GTK_SHORTCUT_SCOPE_LOCAL.rawValue
         for project in workspace.projects {
             let pages = try pages(tabs, project)
-            #expect(adw_tab_view_get_n_pages(pages.tabView) > 0)
-            let keys = boundKeys(shortcutTriggers(under: pages.tabViewWidget))
-            for key in adwaitaDefaults {
-                #expect(!keys.contains(key), "\(key) is still bound: \(shortcutTriggers(under: pages.tabViewWidget))")
-            }
+            #expect(shortcutTriggers(under: pages.container).allSatisfy { $0.hasPrefix("\(local):") })
         }
-        // The strip keeps only keys local to a focused tab (moving focus
-        // and reordering, which reach the model as a reorder) — nothing in
-        // managed or global scope, which would fire with a terminal focused.
         let stripTriggers = shortcutTriggers(under: tabs.tabBar)
-        let local = GTK_SHORTCUT_SCOPE_LOCAL.rawValue
         #expect(stripTriggers.allSatisfy { $0.hasPrefix("\(local):") }, "\(stripTriggers)")
-        print("Tab bar keys (local to a focused tab):", stripTriggers.map { $0.dropFirst(3) }.joined(separator: ", "))
+    }
 
-        // A project added later gets its tab view cleaned the same way.
-        workspace.newProject()
-        drainMainLoop()
-        let later = try pages(tabs, try #require(workspace.selectedProject))
-        #expect(ActionTable.removeShortcutControllers(from: later.tabViewWidget) == 0)
+    // MARK: - Dragging along the strip
+
+    /// The tab the dragged one takes the place of, from the tabs' widths in
+    /// the model's order: the one under the pointer, but only once the
+    /// pointer would still be over the dragged tab after the move — so a
+    /// narrow tab and a wide one never trade places on every motion.
+    @Test func aDraggedTabTakesThePlaceOfTheTabUnderThePointer() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let widths: [UUID: CGFloat] = [a: 60, b: 200, c: 80]
+        let spacing = CGFloat(TabStripStyle.spacing)
+        func target(_ id: UUID, at x: CGFloat, in ids: [UUID]) -> UUID? {
+            TabStrip.reorderTarget(for: id, at: x, in: ids, width: { widths[$0]! })
+        }
+        #expect(TabStrip.index(at: 10, in: [a, b, c], width: { widths[$0]! }) == 0)
+        #expect(TabStrip.index(at: 60 + spacing + 5, in: [a, b, c], width: { widths[$0]! }) == 1)
+        #expect(TabStrip.index(at: 60 + spacing / 2, in: [a, b, c], width: { widths[$0]! }) == nil, "the gap is no tab")
+
+        // Narrow a over wide b: the pointer has entered b, but after a swap
+        // it would be over b again — wait.
+        #expect(target(a, at: 60 + spacing + 10, in: [a, b, c]) == nil)
+        // Far enough into b that a, moved there, would be under it.
+        #expect(target(a, at: 200 + spacing + 10, in: [a, b, c]) == b)
+        // Wide b over narrow c: c's place, once b would cover the pointer.
+        #expect(target(b, at: 60 + spacing + 200 + spacing + 40, in: [a, b, c]) == c)
+        // Over itself, or past the end: nothing.
+        #expect(target(b, at: 60 + spacing + 50, in: [a, b, c]) == nil)
+        #expect(target(a, at: 5_000, in: [a, b, c]) == nil)
     }
 
     @Test func tabMenuItemsAndEnabledStates() throws {
@@ -278,15 +258,19 @@ struct ProjectTabsViewTests {
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         let project = try #require(workspace.selectedProject)
-        let pages = try pages(tabs, project)
         let only = project.tabs[0]
+        func menu(_ tab: PaneTab) -> [(label: String, action: String)] {
+            let model = Menus.make(tabs.tabMenuItems(for: tab))
+            defer { g_object_unref(UnsafeMutableRawPointer(model)) }
+            return menuItems(model)
+        }
 
-        // What the bar does before it shows a tab's menu.
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: only.id))
-        #expect(menuItems(pages.menu).map(\.label) == [
+        // What the strip does before it shows a tab's menu.
+        tabs.prepareMenu(for: only.id)
+        #expect(menu(only).map(\.label) == [
             "Rename…", "Close", "Close Others", "Close Tabs to the Right", "Close Files", "Close Diffs", "Close All",
         ])
-        #expect(menuItems(pages.menu).map(\.action) == [
+        #expect(menu(only).map(\.action) == [
             "tab.rename", "tab.close", "tab.close-others", "tab.close-to-right", "tab.close-files",
             "tab.close-diffs", "tab.close-all",
         ])
@@ -302,8 +286,8 @@ struct ProjectTabsViewTests {
         project.newSession()
         only.rename(to: "First")
         drainMainLoop()
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: only.id))
-        #expect(menuItems(pages.menu).map(\.label).prefix(2) == ["Rename…", "Use Automatic Title"])
+        tabs.prepareMenu(for: only.id)
+        #expect(menu(only).map(\.label).prefix(2) == ["Rename…", "Use Automatic Title"])
         #expect(actions.isEnabled("close-others"))
         #expect(actions.isEnabled("close-to-right"))
         #expect(actions.isEnabled("automatic-title"))
@@ -314,21 +298,21 @@ struct ProjectTabsViewTests {
         #expect(Widgets.activateAction(tabs.tabBar, "tab.close-to-right"))
         #expect(project.tabs.map(\.id) == [only.id])
         drainMainLoop()
-        #expect(pageTabIDs(pages) == [only.id])
+        #expect(stripTabIDs(tabs) == [only.id])
 
         project.newSession()
         project.newSession()
         drainMainLoop()
         let middle = project.tabs[1]
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: middle.id))
+        tabs.prepareMenu(for: middle.id)
         #expect(Widgets.activateAction(tabs.tabBar, "tab.close-others"))
         #expect(project.tabs.map(\.id) == [middle.id])
         drainMainLoop()
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: middle.id))
+        tabs.prepareMenu(for: middle.id)
         #expect(Widgets.activateAction(tabs.tabBar, "tab.close"))
         #expect(project.tabs.isEmpty)
         drainMainLoop()
-        #expect(adw_tab_view_get_n_pages(pages.tabView) == 0)
+        #expect(tabs.stripTabs.isEmpty)
     }
 
     @Test func renameFromTheMenu() throws {
@@ -339,21 +323,16 @@ struct ProjectTabsViewTests {
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         let project = try #require(workspace.selectedProject)
-        let pages = try pages(tabs, project)
         let tab = project.tabs[0]
 
-        // Off screen — as every window here is — the field cannot show, and
-        // nothing is left renaming that no field could end.
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: tab.id))
+        // From the menu: the field opens in the tab once the menu has gone —
+        // on the next turn, after GTK gives the keyboard back from the menu.
+        tabs.prepareMenu(for: tab.id)
         #expect(Widgets.activateAction(tabs.tabBar, "tab.rename"))
-        #expect(tabs.renamingTabID == nil)
-        tabs.endRename(apply: true)
-        #expect(tab.customName == nil)
-
-        // With the field standing in as shown.
-        tabs.presentRenameField = { _, _ in true }
-        #expect(Widgets.activateAction(tabs.tabBar, "tab.rename"))
+        #expect(tabs.renamingTabID == nil, "not while the menu is closing")
+        drainMainLoop()
         #expect(tabs.renamingTabID == tab.id)
+        #expect(tabs.stripTab(tab.id)?.isRenaming == true, "the field stands in the tab, in the title's place")
         let entry = try #require(tabs.renameEntry)
         #expect(gtk_editable_get_text(terminal_gtk_editable(entry)).map { String(cString: $0) } == tab.displayTitle)
 
@@ -361,8 +340,9 @@ struct ProjectTabsViewTests {
         pressReturn(entry)
         #expect(tab.customName == "Server")
         #expect(tabs.renamingTabID == nil)
+        #expect(tabs.stripTab(tab.id)?.isRenaming == false)
         drainMainLoop()
-        #expect(title(pages, tab.id) == "Server")
+        #expect(title(tabs, tab.id) == "Server")
 
         // Escape cancels.
         tabs.beginRename(of: tab)
@@ -373,7 +353,7 @@ struct ProjectTabsViewTests {
 
     /// Selecting another project while a tab's name is being typed takes
     /// the field away, and that commits, as losing the field any other way
-    /// does — Ctrl+Alt+2 mid-rename must not throw the typing away.
+    /// does — Alt+2 mid-rename must not throw the typing away.
     @Test func switchingProjectsMidRenameCommitsIt() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
@@ -385,7 +365,6 @@ struct ProjectTabsViewTests {
         one.newSession()
         workspace.select(projectID: one.id)
         drainMainLoop()
-        tabs.presentRenameField = { _, _ in true }
         tabs.beginRename(of: one.tabs[0])
         let entry = try #require(tabs.renameEntry)
         #expect(tabs.renamingTabID == one.tabs[0].id)
@@ -401,7 +380,7 @@ struct ProjectTabsViewTests {
         workspace.select(projectID: one.id)
         drainMainLoop()
         tabs.beginRename(of: closing)
-        gtk_editable_set_text(terminal_gtk_editable(entry), "Gone")
+        gtk_editable_set_text(terminal_gtk_editable(try #require(tabs.renameEntry)), "Gone")
         one.close(closing)
         drainMainLoop()
         #expect(tabs.renamingTabID == nil)
@@ -456,7 +435,7 @@ struct ProjectTabsViewTests {
         #expect(project.selectedTabID == c.id)
         drainMainLoop()
         let pages = try pages(tabs, project)
-        #expect(selectedTabID(pages) == c.id)
+        #expect(selectedTabID(tabs, pages) == c.id)
 
         // Escape (or the window losing focus) cancels.
         controlHeld = true
@@ -631,9 +610,8 @@ struct ProjectTabsViewTests {
         #expect(controllerCount() == before)
     }
 
-    /// A terminal's title, or a file's path, is shown in the tab's tooltip,
-    /// which libadwaita parses as markup: it must read back as the literal
-    /// text, styled tags and broken markup alike.
+    /// A terminal's title, or a file's path, is shown in the tab's tooltip
+    /// as plain text: styled tags and broken markup read back literally.
     @Test func tabTooltipsShowTitlesLiterally() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
@@ -642,28 +620,17 @@ struct ProjectTabsViewTests {
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         let project = try #require(workspace.selectedProject)
-        let pages = try pages(tabs, project)
         let tab = project.tabs[0]
 
         for title in ["<b>x</b>", "<foo", "a & b", #"<span size="100000000">Alert</span>"#] {
             surfaces.setTitle(title, of: tab.sessions.first)
             drainMainLoop()
-            #expect(self.title(pages, tab.id) == title, "the title property is plain text")
-            let page = try #require(pages.page(for: tab.id))
-            let markup = try #require(adw_tab_page_get_tooltip(page).map { String(cString: $0) })
-            var text: UnsafeMutablePointer<CChar>?
-            var error: UnsafeMutablePointer<GError>?
-            let parsed = pango_parse_markup(markup, -1, 0, nil, &text, nil, &error) != 0
-            #expect(parsed, "\(markup) does not parse")
-            if let error { g_error_free(error) }
-            #expect(text.map { String(cString: $0) } == title)
-            g_free(text)
+            #expect(self.title(tabs, tab.id) == title, "the title is plain text")
+            #expect(tabs.stripTab(tab.id)?.tooltip == title, "and so is the tooltip")
         }
     }
 
-    /// A terminal title of fifty lines keeps the strip one line tall: the
-    /// tab's title label is libadwaita's, not ours, so this checks it too
-    /// stays single-line.
+    /// A terminal title of fifty lines keeps the strip one line tall.
     @Test func aManyLineTitleKeepsTheStripOneLineTall() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
@@ -704,21 +671,14 @@ struct ProjectTabsViewTests {
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         let project = try #require(workspace.selectedProject)
-        let pages = try pages(tabs, project)
         let tab = project.tabs[0]
         let session = try #require(tab.sessions.first)
-        func tooltipText() throws -> String? {
-            let markup = try #require(pages.page(for: tab.id).flatMap { adw_tab_page_get_tooltip($0) })
-            var text: UnsafeMutablePointer<CChar>?
-            guard pango_parse_markup(markup, -1, 0, nil, &text, nil, nil) != 0 else { return nil }
-            defer { g_free(text) }
-            return text.map { String(cString: $0) }
-        }
+        func tooltipText() -> String? { tabs.stripTab(tab.id)?.tooltip }
 
         surfaces.setTitle("ab\u{202E}cd", of: session)
         drainMainLoop()
-        #expect(title(pages, tab.id) == "ab\u{FFFD}cd")
-        #expect(try tooltipText() == "ab\u{FFFD}cd")
+        #expect(title(tabs, tab.id) == "ab\u{FFFD}cd")
+        #expect(tooltipText() == "ab\u{FFFD}cd")
         #expect(TabCard(tab: tab, index: 0).title == "ab\u{FFFD}cd")
         let tile = PanePreview(content: try #require(tab.focusedContent), terminalText: nil)
         #expect(labels(in: tile.widget).map(labelText).contains("ab\u{FFFD}cd"))
@@ -727,19 +687,18 @@ struct ProjectTabsViewTests {
         let emoji = "deploy ✔️ 👨‍👩‍👧 1️⃣"
         surfaces.setTitle(emoji, of: session)
         drainMainLoop()
-        #expect(title(pages, tab.id) == emoji)
+        #expect(title(tabs, tab.id) == emoji)
 
         surfaces.setTitle(String(repeating: "x", count: 1_000_000), of: session)
         drainMainLoop()
-        let long = try #require(title(pages, tab.id))
+        let long = try #require(title(tabs, tab.id))
         #expect(long.unicodeScalars.count == ShownTitle.maximumScalars && long.hasSuffix("…"))
 
         // Inside the name: a rename trims whitespace at its ends, which
         // can take a zero width space there.
         tab.rename(to: "mine\u{202E}\u{200B}tab")
         drainMainLoop()
-        #expect(title(pages, tab.id) == "mine\u{FFFD}\u{FFFD}tab")
-        tabs.presentRenameField = { _, _ in true }
+        #expect(title(tabs, tab.id) == "mine\u{FFFD}\u{FFFD}tab")
         tabs.beginRename(of: tab)
         let entry = try #require(tabs.renameEntry)
         #expect(
@@ -760,7 +719,6 @@ struct ProjectTabsViewTests {
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         let tab = try #require(workspace.selectedProject?.tabs.first)
-        tabs.presentRenameField = { _, _ in true }
         func fieldText() -> String? {
             tabs.renameEntry.flatMap { gtk_editable_get_text(terminal_gtk_editable($0)) }.map { String(cString: $0) }
         }
@@ -838,7 +796,7 @@ struct ProjectTabsViewTests {
         #expect(workspace.selectedProjectID == one.id)
         #expect(one.selectedTabID == first.id, "the second tab took the selection back")
         let pages = try pages(tabs, one)
-        #expect(selectedTabID(pages) == first.id)
+        #expect(selectedTabID(tabs, pages) == first.id)
     }
 
     /// A window left focusing nothing — what a command run from the palette
@@ -913,211 +871,186 @@ struct ProjectTabsViewTests {
         drainMainLoop()
     }
 
-    // MARK: - Tabs dragged off the strip
+    // MARK: - Presses on the strip
 
-    /// What libadwaita 1.1's strip does once a tab is pulled out of it
-    /// (`adw-tab-box.c`): the press selects the tab, then `begin_drag`
-    /// takes its page out of the tab view for the length of the drag. The
-    /// strip's own calls for that (`adw_tab_view_detach_page`, `…_attach_page`,
-    /// `…_create_window`) are private to libadwaita 1.1, so the page is
-    /// moved out into `hand`, a tab view standing in for the drag, with the
-    /// public `adw_tab_view_transfer_page` — to the tab view it leaves, the
-    /// same detach — and moved back from it the same way.
-    private func pullOut(
-        _ tab: PaneTab, _ tabs: ProjectTabsView, _ pages: ProjectPages, into hand: OpaquePointer
-    ) throws -> OpaquePointer {
-        let page = try #require(pages.page(for: tab.id))
-        pages.selectionAtPress = pages.project?.selectedTabID
-        adw_tab_view_set_selected_page(pages.tabView, page)
-        adw_tab_view_transfer_page(pages.tabView, page, hand, 0)
-        return page
+    /// The middle of `tabID`'s item, in the strip's box's coordinates.
+    private func center(of tabID: UUID, in tabs: ProjectTabsView) throws -> CGPoint {
+        let item = try #require(tabs.strip.items[tabID])
+        var x = 0.0
+        var y = 0.0
+        let width = Double(gtk_widget_get_width(item.root))
+        let height = Double(gtk_widget_get_height(item.root))
+        try #require(width > 0 && gtk_widget_translate_coordinates(item.root, tabs.strip.box, width / 2, height / 2, &x, &y) != 0)
+        return CGPoint(x: x, y: y)
     }
 
-    /// A tab view out of any window, standing in for a drag in flight.
-    private func makeHand() -> OpaquePointer {
-        let hand = adw_tab_view_new()!
-        g_object_ref_sink(UnsafeMutableRawPointer(hand))
-        return hand
-    }
-
-    /// `AdwTabView::create-window`, as the strip emits it when a tab is
-    /// dropped outside every tab bar: the tab view to put the page in.
-    private func emitCreateWindow(_ view: OpaquePointer) -> OpaquePointer? {
-        let instance = UnsafeMutableRawPointer(view)
-        let id = g_signal_lookup("create-window", terminal_object_type(instance))
-        precondition(id != 0, "no create-window signal")
-        var parameters = [GValue()]
-        g_value_init(&parameters[0], terminal_object_type(instance))
-        g_value_set_object(&parameters[0], instance)
-        var result = GValue()
-        g_value_init(&result, adw_tab_view_get_type())
-        g_signal_emitv(&parameters, id, 0, &result)
-        // The signal's marshaller takes the handler's answer into `result`
-        // without a reference of its own (the answer is transfer none);
-        // `g_signal_emit`, as libadwaita calls it, copies one out before
-        // letting go of it, which this does the same.
-        let view = g_value_get_object(&result)
-        if let view { g_object_ref(view) }
-        g_value_unset(&result)
-        g_value_unset(&parameters[0])
-        return view.map(OpaquePointer.init)
-    }
-
-    /// Dropped on a pane: the pane's tab takes the dragged tab into its
-    /// split while the page is out, then libadwaita asks for a window to
-    /// tear the page off into. The page goes, with its child, and is never
-    /// shown again; nothing logs.
-    @Test func aTabMergedWhileOffTheStripIsDroppedWhenItComesBack() throws {
+    /// A press and release selects; one that strays past the threshold but
+    /// comes back up on its tab, having moved nothing, still does; a drag
+    /// across the strip reorders and selects nothing; a press on the close
+    /// button is the button's.
+    @Test func pressesOnTheStripSelectReorderAndLeaveTheCloseButtonAlone() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
         let (workspace, _) = makeWorkspace(projects: 1)
         let contents = FakeContentFactory()
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
+        // Shown: a press finds a tab by what is on screen.
+        gtk_window_present(terminal_gtk_window(window))
         let project = try #require(workspace.selectedProject)
         project.newSession()
         project.newSession()
         let (a, b, c) = (project.tabs[0], project.tabs[1], project.tabs[2])
-        project.select(tabID: a.id)
-        drainMainLoop()
-        let pages = try pages(tabs, project)
-        let hand = makeHand()
-        defer { g_object_unref(UnsafeMutableRawPointer(hand)) }
-        let childB = try #require(contents.widget(for: b.id))
-        let watch = FinalizationWatch(childB)
+        drainMainLoop(forMilliseconds: 200)
+        let strip = tabs.strip
+        #expect(project.selectedTabID == c.id)
+        // The reorder's arithmetic places the tabs where GTK laid them out.
+        for (index, tab) in project.tabs.enumerated() {
+            let ids = project.tabs.map(\.id)
+            let point = try center(of: tab.id, in: tabs)
+            #expect(TabStrip.index(at: point.x, in: ids, width: { id in
+                var bounds = graphene_rect_t()
+                _ = gtk_widget_compute_bounds(strip.items[id]!.root, strip.box, &bounds)
+                return CGFloat(bounds.size.width)
+            }) == index)
+        }
 
-        let page = try pullOut(b, tabs, pages, into: hand)
-        #expect(pages.detached == [page])
-        #expect(project.selectedTabID == a.id, "the tab showing before the press shows again, to drop on")
-        #expect(selectedTabID(pages) == a.id)
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == [a.id, c.id])
+        // A click.
+        #expect(strip.pressBegan(at: try center(of: a.id, in: tabs)))
+        strip.pressEnded()
+        #expect(project.selectedTabID == a.id)
 
-        // The model changes while the page is out: a new tab, then the
-        // merge the drop makes. Neither asks the tab view about the page.
-        project.newSession()
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == project.tabs.filter { $0.id != b.id }.map(\.id))
-        project.select(tabID: a.id)
-        #expect(project.moveTab(b.id, into: a.id, toward: .right, beside: a.allPanes[0].id))
-        drainMainLoop()
-        #expect(pages.page(for: b.id) == nil)
-        #expect(pages.orphans == [page])
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
-
-        // The drag ends: dropped outside every tab bar, as far as the strip
-        // knows. Not nil — that is a critical — and not this tab view.
-        let parking = try #require(emitCreateWindow(pages.tabView))
-        #expect(parking != pages.tabView)
-        adw_tab_view_transfer_page(hand, page, parking, 0)
-        drainMainLoop()
-        #expect(adw_tab_view_get_n_pages(parking) == 0)
-        #expect(pages.orphans.isEmpty && pages.detached.isEmpty)
-        #expect(watch.isFinalized, "the merged tab's page and child are gone")
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
-        #expect(project.selectedTabID == a.id && selectedTabID(pages) == a.id)
-        #expect(a.allPanes.count == 2)
-    }
-
-    /// Merged, and then the strip puts the page back itself (as it does
-    /// for a drop it counts as its own): the page goes all the same.
-    @Test func aMergedTabsPageBackInTheTabViewGoes() throws {
-        let logged = NoNewProblems()
-        defer { logged.check() }
-        let (workspace, _) = makeWorkspace(projects: 1)
-        let contents = FakeContentFactory()
-        let (tabs, window) = makeTabs(workspace, contents)
-        defer { gtk_window_destroy(terminal_gtk_window(window)) }
-        let project = try #require(workspace.selectedProject)
-        project.newSession()
-        let (a, b) = (project.tabs[0], project.tabs[1])
-        project.select(tabID: a.id)
-        drainMainLoop()
-        let pages = try pages(tabs, project)
-        let hand = makeHand()
-        defer { g_object_unref(UnsafeMutableRawPointer(hand)) }
-        let page = try pullOut(b, tabs, pages, into: hand)
-        #expect(project.moveTab(b.id, into: a.id, toward: .bottom, beside: a.allPanes[0].id))
-        drainMainLoop()
-        adw_tab_view_transfer_page(hand, page, pages.tabView, 1)
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == [a.id])
-        #expect(adw_tab_view_get_n_pages(pages.tabView) == 1)
-        #expect(project.selectedTabID == a.id && selectedTabID(pages) == a.id)
-    }
-
-    /// Dropped where nothing takes it — the desktop, the sidebar — or the
-    /// drag cancelled: the tab comes back where the model has it, once.
-    @Test func aTabDroppedNowhereComesBackWhereItWas() throws {
-        let logged = NoNewProblems()
-        defer { logged.check() }
-        let (workspace, _) = makeWorkspace(projects: 1)
-        let contents = FakeContentFactory()
-        let (tabs, window) = makeTabs(workspace, contents)
-        defer { gtk_window_destroy(terminal_gtk_window(window)) }
-        let project = try #require(workspace.selectedProject)
-        project.newSession()
-        project.newSession()
-        let (a, b, c) = (project.tabs[0], project.tabs[1], project.tabs[2])
-        drainMainLoop()
-        let pages = try pages(tabs, project)
-        let hand = makeHand()
-        defer { g_object_unref(UnsafeMutableRawPointer(hand)) }
-        let childB = try #require(contents.widget(for: b.id))
-
-        // Nowhere: through `create-window`.
-        var page = try pullOut(b, tabs, pages, into: hand)
-        let parking = try #require(emitCreateWindow(pages.tabView))
-        adw_tab_view_transfer_page(hand, page, parking, 0)
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == [a.id, b.id, c.id])
-        #expect(pages.page(for: b.id) == page && adw_tab_page_get_child(page) == childB)
+        // A click from an unsteady hand.
+        var point = try center(of: b.id, in: tabs)
+        #expect(strip.pressBegan(at: point))
+        point.x += TabStrip.dragThreshold + 1
+        strip.pressMoved(to: point)
+        #expect(strip.press?.isDragging == true)
+        strip.pressEnded()
+        #expect(project.selectedTabID == b.id)
         #expect(project.tabs.map(\.id) == [a.id, b.id, c.id])
-        #expect(pages.detached.isEmpty)
-        #expect(contents.made.count == 3, "the same page and child, not a new one")
 
-        // Cancelled: the strip puts the page back at its old place itself.
-        // A tab added meanwhile is ordered around it.
-        page = try pullOut(c, tabs, pages, into: hand)
-        project.select(tabID: a.id)
-        project.newSession()
-        drainMainLoop()
-        adw_tab_view_transfer_page(hand, page, pages.tabView, 2)
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
-        #expect(project.tabs.count == 4)
+        // A drag of a to c's place: the order changes, the selection not.
+        point = try center(of: a.id, in: tabs)
+        #expect(strip.pressBegan(at: point))
+        let end = try center(of: c.id, in: tabs).x + 10
+        while point.x < end {
+            point.x = min(end, point.x + 6)
+            strip.pressMoved(to: point)
+        }
+        strip.pressEnded()
+        #expect(project.tabs.map(\.id) == [b.id, c.id, a.id])
+        #expect(project.selectedTabID == b.id)
+        drainMainLoop(forMilliseconds: 100)
+        #expect(stripTabIDs(tabs) == [b.id, c.id, a.id])
+        #expect(tabs.stripTabs.allSatisfy { gtk_widget_has_css_class($0.widget, TabStripStyle.dragging) == 0 })
+
+        // On the close button the press is not the strip's.
+        let close = try #require(strip.items[c.id]?.closeButton)
+        strip.items[c.id]?.setHovering(true)
+        drainMainLoop(forMilliseconds: 100)
+        var x = 0.0
+        var y = 0.0
+        try #require(gtk_widget_translate_coordinates(close, strip.box, 4, 4, &x, &y) != 0)
+        #expect(!strip.pressBegan(at: CGPoint(x: x, y: y)))
+        #expect(strip.press == nil)
     }
 
-    /// A drag within the strip while a page is out reorders the model by
-    /// the tabs the tab view holds.
-    @Test func aReorderWhileATabIsOutCountsOnlyThePagesIn() throws {
+    /// In a strip too narrow for its tabs the selected one is kept in view
+    /// — selected, moved — and a tab held at an edge while dragged scrolls
+    /// the strip on, the pointer still.
+    @Test func theSelectedTabStaysInViewAndADragScrollsTheStrip() async throws {
         let logged = NoNewProblems()
         defer { logged.check() }
         let (workspace, _) = makeWorkspace(projects: 1)
         let contents = FakeContentFactory()
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
+        gtk_window_set_default_size(terminal_gtk_window(window), 360, 300)
+        gtk_window_present(terminal_gtk_window(window))
         let project = try #require(workspace.selectedProject)
-        for _ in 0..<3 { project.newSession() }
-        let (a, b, c, d) = (project.tabs[0], project.tabs[1], project.tabs[2], project.tabs[3])
-        drainMainLoop()
-        let pages = try pages(tabs, project)
-        let hand = makeHand()
-        defer { g_object_unref(UnsafeMutableRawPointer(hand)) }
-        let page = try pullOut(a, tabs, pages, into: hand)
-        // The view holds b, c, d; d moves to the front.
-        #expect(adw_tab_view_reorder_page(pages.tabView, pages.page(for: d.id), 0) != 0)
-        #expect(project.tabs.map(\.id) == [a.id, d.id, b.id, c.id])
-        adw_tab_view_transfer_page(hand, page, pages.tabView, 0)
-        drainMainLoop()
-        #expect(pageTabIDs(pages) == project.tabs.map(\.id))
+        for _ in 0..<11 { project.newSession() }
+        let strip = tabs.strip
+        let adjustment = try #require(gtk_scrolled_window_get_hadjustment(terminal_gtk_scrolled_window(strip.scroller)))
+        func inView(_ tabID: UUID) -> Bool {
+            var bounds = graphene_rect_t()
+            guard let item = strip.items[tabID], gtk_widget_compute_bounds(item.root, strip.box, &bounds) != 0 else { return false }
+            let value = gtk_adjustment_get_value(adjustment)
+            let page = gtk_adjustment_get_page_size(adjustment)
+            return Double(bounds.origin.x) >= value - 0.5 && Double(bounds.origin.x + bounds.size.width) <= value + page + 0.5
+        }
+        let overflowing = await GtkTestSupport.waitUntil(seconds: 5) {
+            gtk_adjustment_get_upper(adjustment) > gtk_adjustment_get_page_size(adjustment) + 50
+        }
+        try #require(overflowing, "the strip overflows")
+
+        #expect(await GtkTestSupport.waitUntil(seconds: 5) { inView(project.tabs[11].id) }, "a new tab, selected, is shown")
+        project.select(index: 0)
+        #expect(await GtkTestSupport.waitUntil(seconds: 5) { inView(project.tabs[0].id) }, "the first, selected")
+        let selected = project.tabs[0].id
+        project.moveTab(selected, to: project.tabs[11].id)
+        #expect(await GtkTestSupport.waitUntil(seconds: 5) { inView(selected) }, "moved to the end, still shown")
+
+        // A click on a tab under the trailing fade, from an unsteady hand:
+        // it selects, and nothing scrolls or moves.
+        await spin(100)
+        let edge = gtk_adjustment_get_value(adjustment) + gtk_adjustment_get_page_size(adjustment) - 6
+        let order = project.tabs.map(\.id)
+        let underFade = try #require(strip.tabID(at: CGPoint(x: edge, y: 12)))
+        let scrolled = gtk_adjustment_get_value(adjustment)
+        #expect(strip.pressBegan(at: CGPoint(x: edge - 3, y: 12)))
+        strip.pressMoved(to: CGPoint(x: edge + 2, y: 12))
+        await spin(150)
+        strip.pressEnded()
+        #expect(project.tabs.map(\.id) == order)
+        #expect(gtk_adjustment_get_value(adjustment) == scrolled)
+        #expect(project.selectedTabID == underFade)
+        project.select(tabID: selected)
+
+        // A drag held at the leading edge: the strip scrolls back to its
+        // start, and the tab moves with it, with no motion after the first.
+        await spin(100)
+        let dragged = project.tabs[11].id
+        var bounds = graphene_rect_t()
+        try #require(gtk_widget_compute_bounds(strip.items[dragged]!.root, strip.box, &bounds) != 0)
+        var point = CGPoint(x: Double(bounds.origin.x + bounds.size.width / 2), y: Double(bounds.origin.y + bounds.size.height / 2))
+        #expect(strip.pressBegan(at: point))
+        point.x = gtk_adjustment_get_value(adjustment) + 2
+        strip.pressMoved(to: point)
+        #expect(await GtkTestSupport.waitUntil(seconds: 5) { gtk_adjustment_get_value(adjustment) == 0 }, "scrolled to the start")
+        #expect(project.tabs.first?.id == dragged, "the tab carried to the front")
+        strip.pressEnded()
+        #expect(project.selectedTabID == selected)
     }
 
-    /// A tab in flight reaches the tab view, not the page's child — libadwaita
-    /// takes pointer input from those for the drag — so the tab view's own
-    /// target hands each motion and the drop to the shown tab's content,
-    /// naming the dragged tab by its page.
-    @Test func theTabViewHandsATabDropToTheShownContent() throws {
+    /// The tabs view keeps its strip past the window's end: what reaches
+    /// the strip then — an appearance change, a render — touches no widget
+    /// that has gone.
+    @Test func theStripOutlivesItsWidgetsQuietly() throws {
+        let logged = NoNewProblems()
+        defer { logged.check() }
+        let (workspace, _) = makeWorkspace(projects: 1)
+        let contents = FakeContentFactory()
+        let (tabs, window) = makeTabs(workspace, contents)
+        let project = try #require(workspace.selectedProject)
+        project.openFile("/nowhere/main.rs")
+        drainMainLoop()
+        #expect(tabs.stripTabs.count == 2)
+
+        gtk_window_destroy(terminal_gtk_window(window))
+        drainMainLoop()
+        tabs.strip.redrawIcons()
+        tabs.strip.show(project)
+        tabs.strip.reveal(project.tabs[0].id)
+        #expect(tabs.strip.items.isEmpty)
+        #expect(!tabs.strip.beginRename(of: project.tabs[0]))
+    }
+
+    // MARK: - A tab dragged onto the panes
+
+    /// A tab dragged off the strip is offered to the shown tab's content at
+    /// the pointer, in the content's coordinates; dropped there, it merges.
+    @Test func thePagesHandATabDropToTheShownContent() throws {
         let logged = NoNewProblems()
         defer { logged.check() }
         let (workspace, _) = makeWorkspace(projects: 1)
@@ -1129,68 +1062,39 @@ struct ProjectTabsViewTests {
         }
         let window = host(Widgets.box(GTK_ORIENTATION_VERTICAL, [tabs.tabBar, tabs.widget]))
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
+        // Shown: a point is offered only to content on screen.
+        gtk_window_present(terminal_gtk_window(window))
         let project = try #require(workspace.selectedProject)
         project.newSession()
         let (a, b) = (project.tabs[0], project.tabs[1])
         project.select(tabID: a.id)
         drainMainLoop()
         let pages = try pages(tabs, project)
-        let hand = makeHand()
-        defer { g_object_unref(UnsafeMutableRawPointer(hand)) }
-        let page = try pullOut(b, tabs, pages, into: hand)
-        drainMainLoop()
-        let target = try #require(tabPageTarget(on: pages.tabViewWidget), "a target for tab pages on the tab view")
         let shown = try #require(made[a.id])
+        let page = try #require(pages.page(for: a.id))
 
-        #expect(pages.tabDragMoved(to: CGPoint(x: 120, y: 80), from: b.id))
+        // From the strip, as the drag gives it: in the strip's box's
+        // coordinates, the pointer below it.
+        drainMainLoop(forMilliseconds: 100)
+        var boxX = 0.0
+        var boxY = 0.0
+        try #require(gtk_widget_translate_coordinates(page, tabs.strip.box, 120, 80, &boxX, &boxY) != 0)
+        #expect(boxY > Double(gtk_widget_get_height(tabs.strip.box)), "below the strip")
+        #expect(pages.tabDragMoved(to: CGPoint(x: boxX, y: boxY), of: tabs.strip.box, from: b.id))
+        let fromBox = try #require(shown.moves.last?.point)
+        #expect(abs(fromBox.x - 120) < 0.5 && abs(fromBox.y - 80) < 0.5, "\(fromBox)")
+
+        #expect(pages.tabDragMoved(to: CGPoint(x: 120, y: 80), of: page, from: b.id))
         #expect(shown.moves.last?.tabID == b.id)
-        #expect(shown.moves.last?.point == CGPoint(x: 120, y: 80), "the tab view's point, in the content's coordinates")
+        #expect(shown.moves.last?.point == CGPoint(x: 120, y: 80), "the point, in the content's coordinates")
 
-        // A page of another tab view names nothing here.
-        let stranger = try #require(adw_tab_view_append(hand, gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)))
-        var strangerValue = pageValue(stranger)
-        #expect(terminal_drop_target_emit_drop(target, &strangerValue, 120, 80) == 0)
-        g_value_unset(&strangerValue)
-        #expect(shown.drops.isEmpty && project.tabs.count == 2)
-
-        var value = pageValue(page)
-        #expect(terminal_drop_target_emit_drop(target, &value, 120, 80) != 0)
-        g_value_unset(&value)
+        #expect(pages.performTabDrop(b.id, at: CGPoint(x: 120, y: 80), of: page))
         #expect(shown.drops.map(\.tabID) == [b.id])
         #expect(project.tabs.map(\.id) == [a.id] && a.allPanes.count == 2)
         #expect(shown.clears > 0, "the drop clears what the content showed")
-
-        // The strip then gives the page back, and it goes.
-        let parking = try #require(emitCreateWindow(pages.tabView))
-        adw_tab_view_transfer_page(hand, page, parking, 0)
         drainMainLoop()
-        #expect(pageTabIDs(pages) == [a.id])
-    }
-
-    private func tabPageTarget(on widget: UnsafeMutablePointer<GtkWidget>) -> OpaquePointer? {
-        let controllers = gtk_widget_observe_controllers(widget)!
-        defer { g_object_unref(UnsafeMutableRawPointer(controllers)) }
-        for index in 0..<g_list_model_get_n_items(controllers) {
-            guard let item = g_list_model_get_item(controllers, index) else { continue }
-            defer { g_object_unref(item) }
-            // Ours is in the capture phase; libadwaita's tab bar puts one of
-            // its own on the tab view, in the bubble phase.
-            guard terminal_is_drop_target(item) != 0,
-                  gtk_event_controller_get_propagation_phase(OpaquePointer(item)) == GTK_PHASE_CAPTURE else { continue }
-            var count: Int = 0
-            if let types = gtk_drop_target_get_gtypes(OpaquePointer(item), &count), count == 1,
-               types[0] == adw_tab_page_get_type() {
-                return OpaquePointer(item)
-            }
-        }
-        return nil
-    }
-
-    private func pageValue(_ page: OpaquePointer) -> GValue {
-        var value = GValue()
-        g_value_init(&value, adw_tab_page_get_type())
-        g_value_set_object(&value, UnsafeMutableRawPointer(page))
-        return value
+        #expect(stripTabIDs(tabs) == [a.id])
+        #expect(pages.page(for: b.id) == nil)
     }
 
     // MARK: - The pane count
@@ -1203,36 +1107,34 @@ struct ProjectTabsViewTests {
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         let project = try #require(workspace.selectedProject)
-        let pages = try pages(tabs, project)
         let tab = project.tabs[0]
         _ = surfaces
         tab.rename(to: "zsh")
         drainMainLoop()
-        let page = try #require(pages.page(for: tab.id))
-        func tooltip() -> String { adw_tab_page_get_tooltip(page).map { String(cString: $0) } ?? "" }
-        #expect(title(pages, tab.id) == "zsh", "one pane: no count")
-        #expect(tooltip() == "zsh")
+        func shown() -> ProjectTabsView.StripTab? { tabs.stripTab(tab.id) }
+        #expect(shown()?.paneCount == 1, "one pane: no count")
+        #expect(shown()?.tooltip == "zsh")
 
         project.split(toward: .right)
         drainMainLoop()
-        #expect(title(pages, tab.id) == "zsh  \u{25EB}\u{2009}2")
-        #expect(tooltip() == "zsh\n2 panes")
+        #expect(shown()?.paneCount == 2 && shown()?.title == "zsh", "the count beside the title, not in it")
+        #expect(shown()?.tooltip == "zsh\n2 panes")
         project.split(toward: .bottom)
         drainMainLoop()
-        #expect(title(pages, tab.id) == "zsh  \u{25EB}\u{2009}3")
+        #expect(shown()?.paneCount == 3)
 
-        // A long title is cut short so the count stays in sight.
+        // A long title is ellipsized by the label; the count beside it
+        // stays in sight, and the full title is in the tooltip.
         let long = String(repeating: "x", count: 60)
         tab.rename(to: long)
         drainMainLoop()
-        let shown = try #require(title(pages, tab.id))
-        #expect(shown == String(repeating: "x", count: 21) + "…  \u{25EB}\u{2009}3")
-        #expect(tooltip().hasPrefix(long + "\n3 panes"), "the full title stays in the tooltip")
+        #expect(shown()?.title == long)
+        #expect(shown()?.tooltip?.hasPrefix(long + "\n3 panes") == true)
 
         project.closeContent(tab.allPanes[2].content)
         project.closeContent(tab.allPanes[1].content)
         drainMainLoop()
-        #expect(title(pages, tab.id) == long)
+        #expect(shown()?.paneCount == 1)
     }
 
     // MARK: - File tab items
@@ -1245,7 +1147,6 @@ struct ProjectTabsViewTests {
         let (tabs, window) = makeTabs(workspace, contents)
         defer { gtk_window_destroy(terminal_gtk_window(window)) }
         let project = try #require(workspace.selectedProject)
-        let pages = try pages(tabs, project)
         let terminal = project.tabs[0]
         let path = "/nonexistent-\(UUID().uuidString)/notes.md"
         project.openFile(path)
@@ -1255,12 +1156,17 @@ struct ProjectTabsViewTests {
         let copied = Log<String>()
         tabs.copyText = { copied.append($0) }
 
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: terminal.id))
-        #expect(!menuItems(pages.menu).map(\.action).contains("tab.reveal-file"), "a terminal has no file items")
+        func menu(_ tab: PaneTab) -> [(label: String, action: String)] {
+            let model = Menus.make(tabs.tabMenuItems(for: tab))
+            defer { g_object_unref(UnsafeMutableRawPointer(model)) }
+            return menuItems(model)
+        }
+        tabs.prepareMenu(for: terminal.id)
+        #expect(!menu(terminal).map(\.action).contains("tab.reveal-file"), "a terminal has no file items")
 
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: fileTab.id))
-        #expect(menuItems(pages.menu).map(\.label).prefix(3) == ["Rename…", "Reveal in File Manager", "Copy Absolute Path"])
-        #expect(menuItems(pages.menu).map(\.action).prefix(3) == ["tab.rename", "tab.reveal-file", "tab.copy-path"])
+        tabs.prepareMenu(for: fileTab.id)
+        #expect(menu(fileTab).map(\.label).prefix(3) == ["Rename…", "Reveal in File Manager", "Copy Absolute Path"])
+        #expect(menu(fileTab).map(\.action).prefix(3) == ["tab.rename", "tab.reveal-file", "tab.copy-path"])
         let actions = tabs.tabActions!
         #expect(!actions.isEnabled("reveal-file"), "nothing to reveal with until the app says how")
         #expect(actions.isEnabled("copy-path"))
@@ -1274,7 +1180,7 @@ struct ProjectTabsViewTests {
         #expect(copied.entries == [path])
 
         // On a terminal's menu the actions do nothing.
-        terminal_tab_view_emit_setup_menu(pages.tabView, pages.page(for: terminal.id))
+        tabs.prepareMenu(for: terminal.id)
         #expect(!actions.isEnabled("reveal-file") && !actions.isEnabled("copy-path"))
         _ = Widgets.activateAction(tabs.tabBar, "tab.copy-path")
         #expect(copied.entries == [path])

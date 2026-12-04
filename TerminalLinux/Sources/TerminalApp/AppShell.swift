@@ -318,7 +318,7 @@ package final class AppShell {
         installMenuSelectionActions()
         agents = AppAgents(shell: self, workspace: workspace, locations: effects.agentLocations)
         // Its palette installs the palette's hook, which enables
-        // Ctrl+Shift+P: the refresh after it.
+        // Alt+P: the refresh after it.
         let first = AppWindow(shell: self, workspace: workspace, state: savedWindowStates.first ?? WindowState())
         registry.register(first)
         actions.refresh()

@@ -65,7 +65,7 @@ struct CommandPaletteTests {
         let newSession = try #require(byID["new-session"])
         #expect(newSession.title == "New Session")
         #expect(newSession.isEnabled)
-        #expect(newSession.shortcut == ActionTable.label(forAccel: "<Control><Shift>t"))
+        #expect(newSession.shortcut == ActionTable.label(forAccel: "<Alt>t"))
         // One tab, one pane: nothing to move to, so shown but disabled.
         #expect(byID["next-tab"]?.isEnabled == false)
         #expect(byID["focus-pane-left"]?.isEnabled == false)
@@ -110,7 +110,7 @@ struct CommandPaletteTests {
         #expect(titles.contains("Switch to Project: beta"))
         #expect(!titles.contains("Switch to Project: gamma"))
         let alpha = try #require(commands.first { $0.title == "Switch to Project: alpha" })
-        #expect(alpha.shortcut == ActionTable.label(forAccel: "<Control><Alt>1"))
+        #expect(alpha.shortcut == ActionTable.label(forAccel: "<Alt>1"))
         alpha.action()
         #expect(workspace.selectedProject === workspace.projects[0])
     }
@@ -246,7 +246,7 @@ struct CommandPaletteTests {
         palette.close()
     }
 
-    /// The command hook toggles; the palette's own Ctrl+Shift+P closes it.
+    /// The command hook toggles; the palette's own Alt+P closes it.
     @Test func theHookToggles() {
         let (workspace, _) = makeWorkspace()
         let parent = Parent()
@@ -293,7 +293,7 @@ struct CommandPaletteTests {
             controllersFound.append((gtk_event_controller_get_propagation_phase(OpaquePointer(controller)), triggers))
         }
         g_object_unref(UnsafeMutableRawPointer(controllers))
-        let palettes = controllersFound.filter { $0.triggers.contains("<Shift><Control>p") }
+        let palettes = controllersFound.filter { $0.triggers.contains("<Alt>p") }
         #expect(palettes.count == 1)
         let own = try #require(palettes.first)
         #expect(own.phase == GTK_PHASE_CAPTURE)
@@ -302,7 +302,7 @@ struct CommandPaletteTests {
         }
         // No other capture-phase controller on the window (it has a few: F10,
         // the Inspector's keys) claims one of the palette's keys.
-        let others = controllersFound.filter { $0.phase == GTK_PHASE_CAPTURE && !$0.triggers.contains("<Shift><Control>p") }
+        let others = controllersFound.filter { $0.phase == GTK_PHASE_CAPTURE && !$0.triggers.contains("<Alt>p") }
         let claimed = Set(own.triggers).intersection(others.flatMap(\.triggers))
         #expect(claimed.isEmpty, "also bound in the capture phase: \(claimed)")
         palette.close()

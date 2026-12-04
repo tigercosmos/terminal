@@ -194,6 +194,7 @@ final class ClipboardCheck {
 
     let shift = GDKKeyTranslation.ModifierBit.shift
     let control = GDKKeyTranslation.ModifierBit.control
+    let alt = GDKKeyTranslation.ModifierBit.alt
 
     /// The viewport line showing `text`, once output has put it there.
     func line(showing text: String, in pane: CheckPane? = nil) async throws -> Int {

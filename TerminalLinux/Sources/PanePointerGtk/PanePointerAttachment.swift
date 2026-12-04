@@ -53,8 +53,8 @@ public final class PanePointerAttachment {
     /// A selection gesture ended with this text selected: offer it as the
     /// PRIMARY selection. Never called with an empty string.
     public var publishPrimarySelection: @MainActor (_ text: String) -> Void = { _ in }
-    /// Middle-click: read PRIMARY and paste it with `pane.paste(_:)`, as a
-    /// Ctrl+Shift+V paste would.
+    /// Middle-click: read PRIMARY and paste it with `pane.paste(_:)`, as an
+    /// Alt+V paste would.
     public var pastePrimarySelection: @MainActor () -> Void = {}
     /// Right-click: the pane's menu at `point`, in `drawingArea`'s
     /// coordinates, with link items when `link` is set — a link is only

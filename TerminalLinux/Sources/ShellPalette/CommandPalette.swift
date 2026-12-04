@@ -19,7 +19,7 @@ import GtkInterop
 import TerminalCore
 import WorkspaceModel
 
-/// The command palette: Ctrl+Shift+P opens a search field over a list of
+/// The command palette: Alt+P opens a search field over a list of
 /// commands, project files and sessions; typing filters and ranks them,
 /// Up/Down (wrapping), Page Up/Down, Home/End move the selection, Return
 /// runs it, a click runs the clicked row, and Escape clears the query and
@@ -32,7 +32,7 @@ import WorkspaceModel
 /// palette's keys go to the palette's window, so the terminal under it can
 /// never receive what is typed into the search field. The window is not
 /// added to the application, so the app's accelerators — installed on the
-/// application's windows — do not run inside it either; Ctrl+Shift+P is
+/// application's windows — do not run inside it either; Alt+P is
 /// bound here instead, and closes it, as ⌘P toggles on macOS. The window
 /// manager places a modal transient over its parent (GNOME attaches it below
 /// the title bar, close to the macOS position); the dimmed backdrop macOS

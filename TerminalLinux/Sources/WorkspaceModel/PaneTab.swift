@@ -278,6 +278,24 @@ public final class PaneTab: nonisolated ObservableObject, nonisolated Identifiab
     }
 
     /// Sets every run of panes back to equal shares.
+    /// Whether `equalize()` would change anything: the tab is zoomed, or a
+    /// divider is off its even place.
+    public var canEqualize: Bool {
+        hasMultiplePanes && (isZoomed || !Self.sameFractions(layout, layout.equalized()))
+    }
+
+    private static func sameFractions(_ lhs: PaneNode, _ rhs: PaneNode) -> Bool {
+        switch (lhs, rhs) {
+        case (.pane, .pane):
+            true
+        case let (.split(left), .split(right)):
+            abs(left.fraction - right.fraction) < 0.0001
+                && sameFractions(left.first, right.first) && sameFractions(left.second, right.second)
+        default:
+            false
+        }
+    }
+
     public func equalize() {
         unzoom()
         guard hasMultiplePanes else { return }

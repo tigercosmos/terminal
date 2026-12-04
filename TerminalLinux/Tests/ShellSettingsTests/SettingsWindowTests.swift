@@ -251,7 +251,7 @@ struct SettingsWindowTests {
             released = window
             #expect(SettingsWindow.current === window)
             #expect(String(cString: gtk_window_get_title(terminal_gtk_window(window.window))) == "Settings")
-            // Ctrl+W and Escape name the window's own close action, which
+            // Alt+W and Escape name the window's own close action, which
             // GtkWindow's class installs, parameterless. (Running it needs a
             // realized window, which these tests never make.)
             let parameter = try #require(terminal_widget_class_dup_action_parameter_type(window.window, "window.close"))

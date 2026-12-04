@@ -66,7 +66,7 @@ package enum AppCommands {
     // MARK: - Menu-only actions
 
     /// A menu entry for commands whose keys are local to a widget — the
-    /// terminal find bar's Return, the editor's Ctrl+S and F3 — and so have
+    /// editor's Alt+S, and Find Previous, the bars' Shift+Return — and so have
     /// no application action a menu item could name. Its action, installed
     /// without a key so no key is taken from a terminal, runs whichever of
     /// `commands` can run now: the focused terminal's find bar, or the
@@ -89,13 +89,11 @@ package enum AppCommands {
         }
     }
 
-    static let findAndReplace = MenuOnlyEntry(name: "menu-find-replace", commands: [.editorFindAndReplace])
-    static let findNext = MenuOnlyEntry(name: "menu-find-next", commands: [.findBarNext, .editorFindNext])
     static let findPrevious = MenuOnlyEntry(
         name: "menu-find-previous", commands: [.findBarPrevious, .editorFindPrevious]
     )
     static let save = MenuOnlyEntry(name: "menu-save", commands: [.save])
-    static let menuOnly = [findAndReplace, findNext, findPrevious, save]
+    static let menuOnly = [findPrevious, save]
 
     // MARK: - The primary menu
 
@@ -113,7 +111,7 @@ package enum AppCommands {
     /// command: the menu stays open while a shell exits and its tab closes,
     /// and "B" must not then select whatever is second by then. GTK shows
     /// an action's key only beside an entry without a target, so each one's
-    /// Alt+N or Ctrl+Alt+N is drawn from `shownAccelerators(for:)`; the keys
+    /// Ctrl+N or Alt+N is drawn from `shownAccelerators(for:)`; the keys
     /// themselves stay on the numbered commands.
     ///
     /// Each window's menu button builds its own, from its own workspace: the
@@ -156,8 +154,9 @@ package enum AppCommands {
         let projectsMenu: MenuItem = .submenu(
             AppText.projectsMenu, [.section(items([.nextProject, .previousProject]))] + section(projectItems)
         )
-        let findEntries: [MenuItem] = [findAndReplace, findNext, findPrevious].map(item)
-        let findMenu: MenuItem = .submenu(AppText.findMenu, items([.find]) + findEntries)
+        let findMenu: MenuItem = .submenu(
+            AppText.findMenu, items([.find, .findAndReplace, .findNext]) + [item(findPrevious)]
+        )
         let browserMenu: MenuItem = .submenu(AppText.browserMenu, [
             .section(items([.focusAddressBar, .reloadPage, .stopLoading])),
             .section(items([.openInDefaultBrowser])),
@@ -175,8 +174,8 @@ package enum AppCommands {
     }
 
     /// The key beside each named tab and project of `primaryMenu(for:)`:
-    /// the numbered command's for the same place — Alt+2 beside the second
-    /// tab, Ctrl+Alt+2 beside the second project — which the entries do not
+    /// the numbered command's for the same place — Ctrl+2 beside the second
+    /// tab, Alt+2 beside the second project — which the entries do not
     /// run but which selects what they name while the menu is as built.
     static func shownAccelerators(for workspace: Workspace?) -> [MenuItem.Entry: String] {
         func numbered(_ targets: [String], _ action: String, _ command: (Int) -> CommandID) -> [(MenuItem.Entry, String)] {
@@ -222,7 +221,7 @@ package enum AppCommands {
     /// The menu closes when the tabs or projects it numbers change while it
     /// is open — a shell exiting closes its tab, an automation request
     /// opens a project: each numbered entry shows the key of the place it
-    /// was built at, Alt+2 beside the second tab, and the key then selects
+    /// was built at, Ctrl+2 beside the second tab, and the key then selects
     /// whatever is second now. Reopened, it lists them as they are.
     static func installPrimaryMenu(on button: UnsafeMutablePointer<GtkWidget>, workspace: Workspace) {
         let rebuild = PrimaryMenuRebuild { [weak workspace] menuButton in

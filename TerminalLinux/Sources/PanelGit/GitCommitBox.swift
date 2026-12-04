@@ -16,7 +16,7 @@ import TerminalCore
 /// either side and nothing is changed, Sync Changes.
 ///
 /// The message is a `GtkTextView` that grows from one line to four, then
-/// scrolls — macOS's `lineLimit(1...4)`. Ctrl+Return commits the staged
+/// scrolls — macOS's `lineLimit(1...4)`. Alt+Return commits the staged
 /// changes from inside it: a widget-local shortcut in the capture phase, so
 /// the text view never turns the key into a newline, and it never reaches a
 /// terminal or the app's own table. Tab leaves the field rather than
@@ -47,7 +47,7 @@ final class GitCommitBox {
     private let syncSpinner: UnsafeMutablePointer<GtkWidget>
     let syncLabel: UnsafeMutablePointer<GtkWidget>
 
-    /// The shortcut table on the text view: Ctrl+Return.
+    /// The shortcut table on the text view: Alt+Return.
     private(set) var keys: ActionTable?
 
     var onMessageChanged: (() -> Void)?
@@ -122,11 +122,12 @@ final class GitCommitBox {
 
         GObjectSignal.connect(buffer, "changed") { [weak self] in self?.onMessageChanged?() }
         GObjectSignal.connect(syncButton, "clicked") { [weak self] in self?.onSync?() }
-        // Always enabled, so Ctrl+Return is always taken here: macOS handles
+        // Always enabled, so Alt+Return — ⌘Return, with Alt for ⌘ — is
+        // always taken here: macOS handles
         // ⌘Return whether or not a commit can happen, and a key that fell
         // through would type a newline into the message.
         keys = ActionTable.installLocal([
-            ActionCommand(name: "commit", accels: ["<Control>Return", "<Control>KP_Enter"]) { [weak self] in
+            ActionCommand(name: "commit", accels: ["<Alt>Return", "<Alt>KP_Enter"]) { [weak self] in
                 self?.onCommitKey?()
             },
         ], on: textView, prefix: "git-commit-box", phase: GTK_PHASE_CAPTURE)

@@ -40,8 +40,9 @@ public enum SettingsCommands {
         workspace.setHook({ _ in SettingsWindow.present(settings: settings, parent: parent()) }, for: .settings)
         // Each zoom command is enabled only while it can change the size. At
         // a limit the command is disabled and its key goes to the terminal
-        // instead — Ctrl+minus is readline's undo, and swallowing it for a
-        // zoom that cannot happen would cost the shell a key for nothing.
+        // instead — Alt+minus is readline's negative argument, and
+        // swallowing it for a zoom that cannot happen would cost the shell a
+        // key for nothing.
         workspace.setHook(
             { _ in zoom(settings, zoomTarget(), by: 1) },
             isEnabled: { _ in canZoom(settings, zoomTarget(), by: 1) }, for: .zoomIn

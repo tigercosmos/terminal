@@ -3307,26 +3307,26 @@
         }
       }
     },
-    "Your working tree — edit here and press Ctrl+S to save" : {
+    "Your working tree — edit here and press Alt+S to save" : {
       "comment" : "Compare header tooltip for the editable column.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your working tree — edit here and press Ctrl+S to save"
+            "value" : "Your working tree — edit here and press Alt+S to save"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "作業ツリー — ここで編集し、Ctrl+S で保存"
+            "value" : "作業ツリー — ここで編集し、Alt+S で保存"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的工作树 — 在此编辑，按 Ctrl+S 保存"
+            "value" : "你的工作树 — 在此编辑，按 Alt+S 保存"
           }
         }
       }

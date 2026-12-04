@@ -144,7 +144,7 @@ enum GitText {
 
     /// The Linux key for the commit box's shortcut, spelled where macOS
     /// writes ⌘⏎ or ⌘Return.
-    static let commitKey = "Ctrl+Return"
+    static let commitKey = "Alt+Return"
 
     static var commitHelp: String {
         AppLocalization.string("Commit staged changes (⌘Return)", comment: "Tooltip of the commit button.")

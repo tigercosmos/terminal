@@ -188,13 +188,9 @@ extension ShellCheck {
         return focus == root || gtk_widget_is_ancestor(focus, root) != 0
     }
 
-    /// The tab strip's attention mark — the dirty dot — on `tab`'s page.
+    /// The tab strip's unsaved dot on `tab`.
     func tabNeedsAttention(_ tab: PaneTab) -> Bool {
-        guard let view = adw_tab_bar_get_view(terminal_gtk_adw_tab_bar(UnsafeMutableRawPointer(window.tabs.tabBar))),
-              let project = workspace.selectedProject, let index = project.tabs.firstIndex(where: { $0 === tab }),
-              index < Int(adw_tab_view_get_n_pages(view)), let page = adw_tab_view_get_nth_page(view, Int32(index))
-        else { return false }
-        return adw_tab_page_get_needs_attention(page) != 0
+        window.tabs.stripTab(tab.id)?.isDirty ?? false
     }
 
     func fileSurface(_ file: FileTab?) -> FileSurface? { file?.surface as? FileSurface }
@@ -292,12 +288,13 @@ extension ShellCheck {
         try await run("cd \(root)/work/plain && echo IN-PLAIN", in: session, expecting: "IN-PLAIN")
         let plain = "\(root)/work/plain"
         try await until("the shell to report plain") { session.workingDirectory == plain }
-        let controlShift = [Keysym.controlL, Keysym.shiftL]
-        input.tap(UInt(Character("e").asciiValue!), holding: controlShift)
+        // The Mac's ⇧⌘E, G, C and B, with Alt for ⌘.
+        let shiftAlt = [Keysym.shiftL, Keysym.altL]
+        input.tap(UInt(Character("e").asciiValue!), holding: shiftAlt)
         try await until("the Files panel to open") { [self] in
             workspace.isRightPanelVisible && workspace.rightPanel == .files && gtk_widget_get_mapped(host.widget) != 0
         }
-        expect(host.width == WindowState.defaultRightPanelWidth, "Ctrl+Shift+E opens the Files panel, \(host.width) px wide")
+        expect(host.width == WindowState.defaultRightPanelWidth, "Shift+Alt+E opens the Files panel, \(host.width) px wide")
         let files = try unwrap(filesPanel, "the Files panel")
         try await until("the panel to follow the terminal") { host.location?.localPath == plain }
         try await until("the plain directory's tree") { [self] in label("only-here.txt", in: files.widget) != nil }
@@ -341,20 +338,20 @@ extension ShellCheck {
         // The panel keys switch panels and never reach the shell.
         let probe = try await startProbe(in: session, named: "panel-keys")
         var count = probe.reads.count
-        input.tap(UInt(Character("g").asciiValue!), holding: controlShift)
+        input.tap(UInt(Character("g").asciiValue!), holding: shiftAlt)
         try await until("the Git panel") { [self] in workspace.rightPanel == .git && workspace.isRightPanelVisible }
-        input.tap(UInt(Character("m").asciiValue!), holding: controlShift)
+        input.tap(UInt(Character("c").asciiValue!), holding: shiftAlt)
         try await until("the Compare panel") { [self] in workspace.rightPanel == .compare }
-        input.tap(UInt(Character("e").asciiValue!), holding: controlShift)
+        input.tap(UInt(Character("e").asciiValue!), holding: shiftAlt)
         try await until("the Files panel again") { [self] in workspace.rightPanel == .files }
-        input.tap(UInt(Character("e").asciiValue!), holding: controlShift)
+        input.tap(UInt(Character("e").asciiValue!), holding: shiftAlt)
         try await until("the panel to close") { [self] in !workspace.isRightPanelVisible }
         try await until("the host to hide") { gtk_widget_get_visible(host.widget) == 0 }
-        input.tap(UInt(Character("b").asciiValue!), holding: controlShift + [Keysym.altL])
+        input.tap(UInt(Character("b").asciiValue!), holding: shiftAlt)
         try await until("the right sidebar back") { [self] in workspace.isRightPanelVisible }
         try await expectProbeSawNothing(
             probe, since: count, on: tab,
-            "Ctrl+Shift+G, M and E switch panels, E again closes it, Ctrl+Shift+Alt+B opens it"
+            "Shift+Alt+G, C and E switch panels, E again closes it, Shift+Alt+B opens it"
         )
         input.tap(UInt(Character("q").asciiValue!))
         try await untilPrompt(session, "the prompt after the probe")
@@ -431,7 +428,7 @@ extension ShellCheck {
         }
         expect(true, "staging through the panel moves the rows to Staged")
 
-        // The commit box: a message, then Ctrl+Return, as real keys.
+        // The commit box: a message, then Alt+Return, as real keys.
         try await placeAndFocusWindow()
         let textView = try unwrap(
             descendants(of: git.widget, type: gtk_text_view_get_type()).first { gtk_widget_get_mapped($0) != 0 },
@@ -440,7 +437,7 @@ extension ShellCheck {
         try await click(textView)
         try await until("the commit box to take the keyboard") { [self] in focusedWidget() == textView }
         input.type("Check commit")
-        input.tap(Keysym.returnKey, holding: [Keysym.controlL])
+        input.tap(Keysym.returnKey, holding: [Keysym.altL])
         try await until("the commit", timeout: 10) {
             git.model.stagedEntries.isEmpty && git.model.changedEntries.isEmpty
                 && git.model.recentCommits.first?.subject == "Check commit"
@@ -448,7 +445,7 @@ extension ShellCheck {
         expect(
             (try? self.git(["log", "-1", "--format=%s"], in: repository))?.trimmingCharacters(in: .whitespacesAndNewlines)
                 == "Check commit",
-            "Ctrl+Return in the commit box commits, the lists clear, and the commit is the most recent"
+            "Alt+Return in the commit box commits, the lists clear, and the commit is the most recent"
         )
         if label("Check commit", in: git.widget) == nil, let header = label("RECENT COMMITS", in: git.widget) {
             try await click(header)
@@ -538,10 +535,10 @@ extension ShellCheck {
         try await until("the edit") { diff.isDirty }
         try await until("the tab's dirty mark") { [self] in tabNeedsAttention(diffTab) }
         expect(true, "typing in a diff's right column makes it dirty, and its tab shows it")
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("the save") { !diff.isDirty }
         let saved = (try? String(contentsOfFile: "\(repository)/b.txt", encoding: .utf8)) ?? ""
-        expect(saved.contains("edited in the diff"), "Ctrl+S saves a Git panel diff's edits to the file")
+        expect(saved.contains("edited in the diff"), "Alt+S saves a Git panel diff's edits to the file")
         try await until("the dirty mark to go") { [self] in !tabNeedsAttention(diffTab) }
 
         // The same request again reuses the tab.
@@ -620,7 +617,7 @@ extension ShellCheck {
         try await until("the text") { editor.page == .text && editor.buffer.text.hasPrefix("# Notes") }
         expect(true, "New File Tab on a path printed in the terminal opens it in an editor tab")
 
-        // Typing, the dirty mark, Ctrl+S.
+        // Typing, the dirty mark, Alt+S.
         try await placeAndFocusWindow()
         editor.focus()
         try await until("the editor to take the keyboard") { [self] in focusedWidget() == editor.sourceView }
@@ -629,11 +626,11 @@ extension ShellCheck {
         try await until("the edit") { notes.isDirty && editor.buffer.text.hasPrefix("hello # Notes") }
         try await until("the tab's dirty mark") { [self] in tabNeedsAttention(fileTab) }
         expect(true, "typing edits the file, and its tab shows the dirty mark")
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("the save") { !notes.isDirty }
         expect(
             ((try? String(contentsOfFile: notesPath, encoding: .utf8)) ?? "").hasPrefix("hello # Notes"),
-            "Ctrl+S writes it to disk"
+            "Alt+S writes it to disk"
         )
         try await until("the caret to be saved in the tab") { notes.editorState?.selectionLocation == 6 }
         expect(true, "and the caret's place is kept for the session (\(notes.editorState?.selectionLocation ?? -1))")
@@ -659,7 +656,7 @@ extension ShellCheck {
         expect(true, "and Overwrite saves the editor's text over it")
 
         // Find and replace with the editor's keys.
-        input.tap(UInt(Character("f").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("f").asciiValue!), holding: [Keysym.altL])
         try await until("the editor's find field") { [self] in
             focusedWidget().map { gtk_widget_is_ancestor($0, editor.widget) != 0 && $0 != editor.sourceView } ?? false
         }
@@ -675,10 +672,18 @@ extension ShellCheck {
             _ = self
             return String(cString: text) == "find me"
         }
-        input.tap(Keysym.f3)
-        await settle(0.2)
-        expect(true, "Ctrl+F finds in the editor, Return selects the match, F3 goes on")
-        input.tap(UInt(Character("h").asciiValue!), holding: [Keysym.controlL])
+        // Alt+G, the app's Find Next, steps to the line's second match.
+        func selectionStart() -> Int32 {
+            var start = GtkTextIter()
+            var end = GtkTextIter()
+            gtk_text_buffer_get_selection_bounds(editor.buffer.textBuffer, &start, &end)
+            return gtk_text_iter_get_offset(&start)
+        }
+        let firstMatch = selectionStart()
+        input.tap(UInt(Character("g").asciiValue!), holding: [Keysym.altL])
+        try await until("Alt+G to select the next match") { selectionStart() != firstMatch }
+        expect(true, "Alt+F finds in the editor, Return selects the match, Alt+G goes on to the next")
+        input.tap(UInt(Character("f").asciiValue!), holding: [Keysym.controlL, Keysym.altL])
         try await until("the replace row") { [self] in
             descendants(of: editor.widget, type: gtk_button_get_type()).contains { button in
                 gtk_widget_get_mapped(button) != 0 && widgetLabels(in: button).contains("Replace All")
@@ -699,7 +704,7 @@ extension ShellCheck {
         )
         gtk_widget_activate(replaceAll)
         try await until("the replacement") { editor.buffer.text.contains("found, found") && notes.isDirty }
-        expect(true, "Ctrl+H replaces, Replace All every match")
+        expect(true, "Ctrl+Alt+F replaces, Replace All every match")
         input.tap(Keysym.escape)
         try await until("the find bar to close") { [self] in
             !descendants(of: editor.widget, type: gtk_button_get_type()).contains { button in
@@ -708,7 +713,7 @@ extension ShellCheck {
         }
         editor.focus()
         try await until("the editor's keyboard") { [self] in focusedWidget() == editor.sourceView }
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         await settle(0.2)
         try await until("saved (the bar: \(editor.barMessage ?? "none"))") { !notes.isDirty }
 
@@ -738,36 +743,36 @@ extension ShellCheck {
         try await until("the editor to take it") { side.buffer.text.hasPrefix("typed ") }
         await settle(0.3)
         expect(probe.reads.count == count, "typing in the editor reaches only the editor")
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("the side file saved") { !mainFile.isDirty }
         await settle(0.3)
-        expect(probe.reads.count == count, "Ctrl+S in the editor saves and never reaches the shell")
-        // Alt+Left to the terminal: its keys are the program's again.
-        input.tap(Keysym.left, holding: [Keysym.altL])
+        expect(probe.reads.count == count, "Alt+S in the editor saves and never reaches the shell")
+        // Ctrl+Alt+Left to the terminal: its keys are the program's again.
+        input.tap(Keysym.left, holding: [Keysym.controlL, Keysym.altL])
         try await until("focus on the terminal") { tab.focusedPane?.content.id == session.id }
         try await untilGTKFocus(on: tab)
         input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
         try await until("Ctrl+S to reach the program") { probe.reads.count > count }
         expect(Array(probe.reads.dropFirst(count)) == ["13"], "in the terminal Ctrl+S is the program's (XOFF)")
         count = probe.reads.count
-        input.tap(Keysym.right, holding: [Keysym.altL])
+        input.tap(Keysym.right, holding: [Keysym.controlL, Keysym.altL])
         try await until("focus on the editor") { [self] in tab.focusedPane?.content.id == mainFile.id && focusedWidget() == side.sourceView }
-        expect(true, "Alt+Left and Alt+Right move the keyboard between the terminal and the editor")
+        expect(true, "Ctrl+Alt+Left and Right move the keyboard between the terminal and the editor")
         // Alt+D splits from an editor pane, as the table says.
         input.tap(UInt(Character("d").asciiValue!), holding: [Keysym.altL])
         try await until("a split from the editor") { tab.allPanes.count == 3 }
         try await untilPrompt(workspace.focusedSession, "the new pane's prompt")
         expect(probe.reads.count == count, "Alt+D in an editor splits it with a terminal")
-        input.tap(UInt(Character("w").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(Character("w").asciiValue!), holding: [Keysym.altL])
         try await until("the new pane to close") { tab.allPanes.count == 2 }
         // Terminal Find still works in the terminal pane.
         tab.focus(paneID: try unwrap(tab.allPanes.first { $0.content.id == session.id }?.id, "the terminal's pane"))
         try await untilGTKFocus(on: tab)
         input.tap(UInt(Character("q").asciiValue!))
         try await untilPrompt(session, "the prompt after the probe")
-        input.tap(UInt(Character("f").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(Character("f").asciiValue!), holding: [Keysym.altL])
         try await until("the terminal's find bar") { session.find?.isPresented == true }
-        expect(true, "Ctrl+Shift+F in the terminal beside an editor opens the terminal's find bar")
+        expect(true, "Alt+F in the terminal beside an editor opens the terminal's find bar")
         input.tap(Keysym.escape)
         try await until("the bar to close") { session.find?.isPresented != true }
         try await untilGTKFocus(on: tab)
@@ -816,7 +821,7 @@ extension ShellCheck {
         expect(!userTimeIsAhead(), "after the tab drags' drops, GDK's user time is not ahead of the X server's")
 
         func openPalette() async throws -> UnsafeMutablePointer<GtkWindow> {
-            input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+            input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.altL])
             try await until("the palette") { [self] in paletteWindow() != nil }
             let palette = try unwrap(paletteWindow(), "the palette's window")
             let xid = try unwrap(xid(of: palette), "the palette's X window")
@@ -828,7 +833,7 @@ extension ShellCheck {
 
         // A command.
         var palette = try await openPalette()
-        expect(true, "Ctrl+Shift+P over a terminal opens the palette")
+        expect(true, "Alt+P over a terminal opens the palette")
         try await shoot("palette", focus: false)
         if options.shotsDirectory != nil {
             expect(gtk_window_is_active(palette) != 0, "the palette stays open across a theme change")
@@ -1059,7 +1064,7 @@ extension ShellCheck {
         editor.focus()
         try await until("the editor's keyboard") { [self] in focusedWidget() == editor.sourceView }
         for _ in 0..<"unsaved ".count { input.tap(Keysym.backSpace) }
-        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.controlL])
+        input.tap(UInt(Character("s").asciiValue!), holding: [Keysym.altL])
         try await until("saved") { !notes.isDirty }
         try await until("the caret kept", timeout: 3) { [self] in
             notes.editorState?.selectionLocation == caretOffset(editor.sourceView)

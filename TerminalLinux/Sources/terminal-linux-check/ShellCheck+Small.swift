@@ -49,13 +49,13 @@ extension ShellCheck {
         // for, so the key beside it is drawn from the numbered command's.
         let shownKeys = try primaryMenuEntryKeys()
         let wantedKeys = tabTitles.enumerated().map { index, title in
-            (title, ActionTable.label(forAccel: "<Alt>\(index + 1)") ?? "?")
+            (title, ActionTable.label(forAccel: "<Control>\(index + 1)") ?? "?")
         } + workspace.projects.prefix(9).enumerated().map { index, project in
-            (project.name, ActionTable.label(forAccel: "<Control><Alt>\(index + 1)") ?? "?")
+            (project.name, ActionTable.label(forAccel: "<Alt>\(index + 1)") ?? "?")
         }
         expect(
             wantedKeys.allSatisfy { wanted in shownKeys.contains { $0.text == wanted.0 && $0.key == wanted.1 } },
-            "each named tab and project shows the Alt+N or Ctrl+Alt+N that selects it (\(shownKeys.filter { !$0.key.isEmpty }))"
+            "each named tab and project shows the Ctrl+N or Alt+N that selects it (\(shownKeys.filter { !$0.key.isEmpty }))"
         )
         try await shoot("primary-menu", focus: false, extra: (width: 360, minHeight: 900))
         try await closePrimaryMenu()
@@ -70,9 +70,9 @@ extension ShellCheck {
         // The key straight after the menu closed: GTK 4.6 left the menu,
         // closed by a call with the keyboard inside it, taking every key
         // until `FocusRepairs` gave the keyboard back.
-        input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
-        try await until("the palette from Ctrl+Shift+P right after the menu closed") { [self] in paletteWindow() != nil }
-        expect(true, "Ctrl+Shift+P right after the menu closes opens the palette")
+        input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.altL])
+        try await until("the palette from Alt+P right after the menu closed") { [self] in paletteWindow() != nil }
+        expect(true, "Alt+P right after the menu closes opens the palette")
         let palette = try unwrap(paletteWindow(), "the palette's window")
         input.focus(try unwrap(xid(of: palette), "the palette's X window"))
         try await until("the palette to be active") { gtk_window_is_active(palette) != 0 }
@@ -288,18 +288,22 @@ extension ShellCheck {
         let session = try unwrap(project.selectedSession, "a terminal")
         let terminal = try unwrap(surface(session), "its surface")
         try await untilPrompt(session)
+        let findNext = try unwrap(Command.named(.findNext), "Find Next").name
+        let findAndReplace = try unwrap(Command.named(.findAndReplace), "Find and Replace").name
         try await until("the menu's entries to follow the terminal") { [self] in
-            isActionEnabled("menu-find-next") && isActionEnabled("menu-find-previous")
-                && !isActionEnabled("menu-find-replace") && !isActionEnabled("menu-save")
+            !isActionEnabled(findNext) && isActionEnabled("menu-find-previous")
+                && !isActionEnabled(findAndReplace) && !isActionEnabled("menu-save")
         }
-        expect(true, "with a terminal focused, Find Next and Previous are enabled, Find and Replace and Save are not")
+        expect(true, "with a terminal focused, Find Previous is enabled; Find Next, until something is searched, "
+               + "Find and Replace and Save are not")
         try await run("printf 'me%s\\n' nu-needle nu-needle", in: session, expecting: "menu-needle")
         activate("find")
         try await until("the terminal's find bar") { gtk_widget_get_visible(terminal.findBar.widget) != 0 }
         gtk_editable_set_text(terminal_gtk_editable(terminal.findBar.entry), "menu-needle")
         try await until("a count") { Self.labelText(terminal.findBar.countLabel).hasSuffix("2") }
+        try await until("Find Next to come on with a search") { [self] in isActionEnabled(findNext) }
         let before = Self.labelText(terminal.findBar.countLabel)
-        activate("menu-find-next")
+        activate(findNext)
         try await until("Find Next to step") { Self.labelText(terminal.findBar.countLabel) != before }
         let after = Self.labelText(terminal.findBar.countLabel)
         activate("menu-find-previous")
@@ -317,10 +321,10 @@ extension ShellCheck {
         editor.focus()
         try await until("the editor's keyboard") { [self] in focusedWidget() == editor.sourceView }
         try await until("the menu's entries to follow the editor") { [self] in
-            isActionEnabled("menu-find-next") && isActionEnabled("menu-find-replace") && isActionEnabled("menu-save")
+            isActionEnabled(findNext) && isActionEnabled(findAndReplace) && isActionEnabled("menu-save")
         }
         expect(true, "with a file focused, Find and Replace and Save are enabled too")
-        activate("menu-find-replace")
+        activate(findAndReplace)
         try await until("the replace bar") { [self] in label("Replace All", in: window.widget) != nil }
         expect(true, "Find and Replace… from the menu opens the editor's replace bar")
 

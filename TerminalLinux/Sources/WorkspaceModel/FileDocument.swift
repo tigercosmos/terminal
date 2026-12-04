@@ -601,7 +601,7 @@ public final class FileDocument: nonisolated ObservableObject {
     /// burst of typing because it may copy 5 MiB out. Everything that can
     /// throw a buffer away — closing, quitting, a reload landing from disk —
     /// decides from `isDirty`, so it must never lag the keystroke: a
-    /// character typed just before Ctrl+W would otherwise close unasked.
+    /// character typed just before Alt+W would otherwise close unasked.
     /// The comparison clears the mark again when the edit undid itself.
     public func noteEdited() {
         guard content == .text else { return }

@@ -57,7 +57,7 @@ extension ShellCheck {
 
         // Back in the first window, its keys reach it at once.
         try await focus(first)
-        input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
+        input.tap(UInt(Character("p").asciiValue!), holding: [Keysym.altL])
         func palette() -> UnsafeMutablePointer<GtkWindow>? {
             otherWindows().first { candidate in
                 gtk_window_get_transient_for(candidate) == first.window.window
@@ -65,8 +65,8 @@ extension ShellCheck {
                     && terminal_object_is_a(UnsafeMutableRawPointer(candidate), gtk_dialog_get_type()) == 0
             }
         }
-        try await until("the palette from Ctrl+Shift+P in the window whose menu closed behind") { palette() != nil }
-        expect(true, "and back in that window, Ctrl+Shift+P opens the palette")
+        try await until("the palette from Alt+P in the window whose menu closed behind") { palette() != nil }
+        expect(true, "and back in that window, Alt+P opens the palette")
         let shown = try unwrap(palette(), "the palette")
         input.focus(try unwrap(xid(of: shown), "the palette's X window"))
         try await until("the palette to be active") { gtk_window_is_active(shown) != 0 }

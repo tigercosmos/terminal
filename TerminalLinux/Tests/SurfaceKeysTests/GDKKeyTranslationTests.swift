@@ -338,6 +338,14 @@ private nonisolated let modifierCases: [(UInt32, TerminalKeyModifiers)] = [
         #expect(!plainControl.matches("c", modifiers: copy))
         let withAlt = GDKKeyTranslation.translate(keyval: 0x43, state: control | shift | alt, unicode: 0x43)
         #expect(!withAlt.matches("c", modifiers: copy))
+        // Alt+С on a Cyrillic layout is Alt+C to the pane's shortcuts, while
+        // the press itself, which the program gets, keeps the С.
+        let cyrillic = GDKKeyTranslation.shortcutPress(keyval: 0x6d3, state: alt, unicode: 0x441, asciiFallback: 0x63)
+        #expect(cyrillic.matches("c", modifiers: [.alt]))
+        let typed = GDKKeyTranslation.translate(keyval: 0x6d3, state: alt, unicode: 0x441, asciiFallback: 0x63)
+        #expect(!typed.matches("c", modifiers: [.alt]))
+        let plain = GDKKeyTranslation.shortcutPress(keyval: 0x6d3, state: 0, unicode: 0x441, asciiFallback: 0x63)
+        #expect(!plain.matches("c", modifiers: []))
         // Named keys.
         let pageUp = GDKKeyTranslation.translate(keyval: 0xff55, state: shift | numLock, unicode: 0)
         #expect(pageUp.matches(.pageUp, modifiers: [.shift]))

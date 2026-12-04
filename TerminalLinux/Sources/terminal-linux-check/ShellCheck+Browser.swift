@@ -174,15 +174,15 @@ extension ShellCheck {
         project.select(tabID: restoredTab.id)
         try await placeAndFocusWindow()
 
-        // Ctrl+Shift+L, a real key: the address bar, its text selected.
+        // Alt+L, a real key: the address bar, its text selected.
         surface.focus()
         try await until("the page to have the keyboard") { [self] in
             guard let view = surface.webView else { return false }
             return isFocus(inside: view)
         }
-        input.tap(UInt(Character("l").asciiValue!), holding: [Keysym.controlL, Keysym.shiftL])
-        try await until("Ctrl+Shift+L to reach the address bar") { [self] in isFocus(inside: surface.addressEntry) }
-        expect(true, "Ctrl+Shift+L focuses the address bar")
+        input.tap(UInt(Character("l").asciiValue!), holding: [Keysym.altL])
+        try await until("Alt+L to reach the address bar") { [self] in isFocus(inside: surface.addressEntry) }
+        expect(true, "Alt+L focuses the address bar")
 
         try await terminalLinkOpensBrowser(project: project, home: home, url: "\(base)/two.html")
         project.select(tabID: restoredTab.id)
@@ -685,11 +685,7 @@ extension ShellCheck {
 
     /// The tab strip's title for `tab`, in the selected project.
     private func stripTitle(of tab: PaneTab) -> String? {
-        guard let view = adw_tab_bar_get_view(terminal_gtk_adw_tab_bar(UnsafeMutableRawPointer(window.tabs.tabBar))),
-              let project = workspace.selectedProject, let index = project.tabs.firstIndex(where: { $0 === tab }),
-              index < Int(adw_tab_view_get_n_pages(view)), let page = adw_tab_view_get_nth_page(view, Int32(index))
-        else { return nil }
-        return adw_tab_page_get_title(page).map { String(cString: $0) }
+        window.tabs.stripTab(tab.id)?.title
     }
 
     /// A real click at (`x`, `y`) in the page.

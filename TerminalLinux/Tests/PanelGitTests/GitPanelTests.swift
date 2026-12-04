@@ -327,7 +327,7 @@ extension PanelGitSuites {
             drainMainLoop()
             #expect(!harness.isVisible(box.placeholder))
             #expect(harness.isEnabled("commit-primary"))
-            // The text view's own Ctrl+Return.
+            // The text view's own Alt+Return.
             #expect(Widgets.activateAction(box.textView, "git-commit-box.commit"))
             #expect(await waitUntil { harness.model.operation?.state == .succeeded })
             #expect(await harness.settled())

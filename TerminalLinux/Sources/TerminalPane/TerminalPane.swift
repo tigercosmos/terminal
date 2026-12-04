@@ -84,13 +84,16 @@ public final class TerminalPane {
 
     // MARK: Attachment: clipboard
 
-    /// Ctrl+Shift+C. A no-op until clipboard handling sets it; it would read
+    /// Alt+C. A no-op until clipboard handling sets it; it would read
     /// `selectionText()` and put it on the CLIPBOARD.
     public var copyAction: @MainActor () -> Void = {}
-    /// Ctrl+Shift+V. A no-op until clipboard handling sets it; it would read
+    /// Alt+V. A no-op until clipboard handling sets it; it would read
     /// the CLIPBOARD and call `paste(_:)`, asking first when
     /// `TerminalPaste.pasteNeedsConfirmation` says so.
     public var pasteAction: @MainActor () -> Void = {}
+    /// Alt+A, the Mac's ⌘A: selects the whole scrollback. A no-op until
+    /// clipboard handling sets it, as the context menu's Select All is.
+    public var selectAllAction: @MainActor () -> Void = {}
     /// OSC 52 copy: a program asks for this text on the clipboard. Dropped
     /// while nil.
     public var onClipboardStore: (@MainActor (String) -> Void)?

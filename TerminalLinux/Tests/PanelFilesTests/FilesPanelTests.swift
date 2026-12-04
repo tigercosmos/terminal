@@ -549,11 +549,13 @@ struct FilesPanelTests {
 
 extension FilesPanelTests {
     /// The panel's own keys parse, and none takes a key the app's command
-    /// table already uses — those run first, from the application.
+    /// table already uses — those run first, from the application. A
+    /// terminal pane's own keys (Copy's Alt+C) are left out: the pane reads
+    /// them itself, and no key in the tree reaches it.
     @Test func localKeysParseAndLeaveTheAppKeysAlone() {
         let commands = FilesPanel.localShortcuts.map { ActionCommand(name: $0.action, accels: $0.accels) {} }
         #expect(ActionTable.problems(in: commands).isEmpty)
-        let appKeys = Set(Command.all.flatMap(\.accelerators).compactMap(normalizedKey))
+        let appKeys = Set(Command.all.filter { $0.scope != .pane }.flatMap(\.accelerators).compactMap(normalizedKey))
         for (action, accels) in FilesPanel.localShortcuts {
             for accel in accels {
                 #expect(!appKeys.contains(normalizedKey(accel) ?? ""), "\(action): \(accel) is an app key")

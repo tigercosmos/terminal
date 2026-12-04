@@ -160,7 +160,7 @@ package final class AppWindow {
     /// pane the model focuses now — takes it in the same turn, or, with
     /// none in this window, the window keeps no focus at all. Not left to
     /// the panes' next render, which runs after the keys queued behind the
-    /// close: Ctrl+Shift+W then typing sent the text to the closed pane's
+    /// close: Alt+W then typing sent the text to the closed pane's
     /// widget — into a closed editor's buffer — and none of it reached the
     /// pane selected next (`Workspace.contentClosed`). That render's own
     /// move then finds the keyboard in place (`PaneLayoutView.applyFocus`).

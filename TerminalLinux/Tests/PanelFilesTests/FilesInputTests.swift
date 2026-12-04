@@ -120,9 +120,9 @@ extension FilesPanelTests {
             try await click(root + "/f.txt", count: 2)
             #expect(record.opened == [root + "/f.txt"])
 
-            // The keyboard: Ctrl+C copies the focused row's path; Up moves;
+            // The keyboard: Alt+C copies the focused row's path; Up moves;
             // Left closes the folder, Right opens it again.
-            await press(XTestInput.Keysym.c, holding: [XTestInput.Keysym.controlL])
+            await press(XTestInput.Keysym.c, holding: [XTestInput.Keysym.altL])
             #expect(record.copied == [root + "/f.txt"])
             await press(XTestInput.Keysym.up)
             await press(XTestInput.Keysym.up)
