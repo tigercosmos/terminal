@@ -44,6 +44,14 @@ extension ClipboardCheck {
         press(GDK_KEY_Insert, control)
         expectEqual(try await readFromOtherProcess(), "beta", "Ctrl+Insert copies too")
 
+        // The Linux terminals' key, beside the Mac's.
+        select(line: line, columns: 0...4)
+        press(GDK_KEY_C, control | shift)
+        expectEqual(try await readFromOtherProcess(), "alpha", "Ctrl+Shift+C copies too")
+        select(line: line, columns: 6...9)
+        press(GDK_KEY_Insert, control)
+        expectEqual(try await readFromOtherProcess(), "beta", "and Ctrl+Insert after it")
+
         main.session?.clearSelection()
         press(GDK_KEY_c, alt)
         expectEqual(try await readFromOtherProcess(), "beta", "copying with nothing selected leaves CLIPBOARD alone")
@@ -69,6 +77,10 @@ extension ClipboardCheck {
         var capture = try await startCapture(bracketed: false)
         press(GDK_KEY_v, alt)
         try await expectCapture(capture, equals: "hello world", "Alt+V pastes another process's text plain")
+
+        capture = try await startCapture(bracketed: false)
+        press(GDK_KEY_V, control | shift)
+        try await expectCapture(capture, equals: "hello world", "Ctrl+Shift+V pastes it too")
 
         capture = try await startCapture(bracketed: true)
         main.clipboard.paste()

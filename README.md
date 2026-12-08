@@ -192,7 +192,9 @@ removes only the files that the install recorded.
 
 The shortcuts are the macOS app's, with Alt for Cmd and Ctrl for Opt: Alt+T
 opens a session, Alt+D and Shift+Alt+D split right and down, Alt+C and Alt+V
-copy and paste. The app menu shows each one. An Alt key the app uses is no
+copy and paste. The app menu shows each one. The Ctrl+Shift keys of Linux
+terminals work beside them: Ctrl+Shift+C and Ctrl+Shift+V copy and paste,
+Ctrl+Shift+T opens a session, Ctrl+Shift+W closes a pane. An Alt key the app uses is no
 longer the shell's Meta key; other Alt keys still reach the shell. GNOME
 switches workspaces with Ctrl+Alt+arrows, so free those keys in its keyboard
 settings to move between panes with them.

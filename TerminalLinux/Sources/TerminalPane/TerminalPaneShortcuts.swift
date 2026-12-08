@@ -39,7 +39,8 @@ public struct TerminalPaneShortcut {
     /// Alt+PageUp/PageDown scroll a page, Alt+Home/End jump to the top and
     /// bottom of the scrollback, and Alt+C/V/A call the pane's copy, paste
     /// and select-all actions, which are no-ops until clipboard handling is
-    /// attached.
+    /// attached. Ctrl+Shift+C/V, the Linux terminals' copy and paste, work
+    /// beside them.
     public static let defaults: [TerminalPaneShortcut] = [
         TerminalPaneShortcut(.key(.pageUp, .alt)) { $0.scrollPage(up: true) },
         TerminalPaneShortcut(.key(.pageDown, .alt)) { $0.scrollPage(up: false) },
@@ -48,6 +49,8 @@ public struct TerminalPaneShortcut {
         TerminalPaneShortcut(.character("c", .alt)) { $0.copyAction() },
         TerminalPaneShortcut(.character("v", .alt)) { $0.pasteAction() },
         TerminalPaneShortcut(.character("a", .alt)) { $0.selectAllAction() },
+        TerminalPaneShortcut(.character("c", [.control, .shift])) { $0.copyAction() },
+        TerminalPaneShortcut(.character("v", [.control, .shift])) { $0.pasteAction() },
     ]
 }
 

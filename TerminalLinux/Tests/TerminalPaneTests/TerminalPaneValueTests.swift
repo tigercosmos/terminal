@@ -114,11 +114,11 @@ struct TerminalPaneValueTests {
     }
 
     /// The Mac view's ⌘PageUp, ⌘PageDown, ⌘Home, ⌘End, ⌘C, ⌘V and ⌘A, with
-    /// Alt for ⌘.
-    @Test func defaultShortcutsAreExactlyTheSeven() {
+    /// Alt for ⌘, and the Linux terminals' Ctrl+Shift+C and V beside them.
+    @Test func defaultShortcutsAreExactlyTheNine() {
         let alt = GDKKeyTranslation.ModifierBit.alt
         typealias Keysym = GDKKeyTranslation.Keysym
-        #expect(TerminalPaneShortcut.defaults.count == 7)
+        #expect(TerminalPaneShortcut.defaults.count == 9)
         #expect(matchingDefault(press(Keysym.pageUp, alt)) == 0)
         #expect(matchingDefault(press(Keysym.pageDown, alt)) == 1)
         #expect(matchingDefault(press(Keysym.home, alt)) == 2)
@@ -127,6 +127,10 @@ struct TerminalPaneValueTests {
         #expect(matchingDefault(press(0x43, alt)) == 4) // C, CapsLock
         #expect(matchingDefault(press(0x76, alt)) == 5) // v
         #expect(matchingDefault(press(0x61, alt)) == 6) // a, Select All
+        let controlShift = GDKKeyTranslation.ModifierBit.control | GDKKeyTranslation.ModifierBit.shift
+        #expect(matchingDefault(press(0x43, controlShift)) == 7) // Ctrl+Shift+C
+        #expect(matchingDefault(press(0x63, controlShift)) == 7) // with CapsLock
+        #expect(matchingDefault(press(0x56, controlShift)) == 8) // Ctrl+Shift+V
         // Shift+Alt+A is the app's Next Agent, not the pane's Select All.
         #expect(matchingDefault(press(0x41, alt | GDKKeyTranslation.ModifierBit.shift)) == nil)
     }
@@ -136,13 +140,13 @@ struct TerminalPaneValueTests {
         let control = GDKKeyTranslation.ModifierBit.control
         typealias Keysym = GDKKeyTranslation.Keysym
         // Plain and Shift+PageUp and Home belong to the program; Ctrl+C is
-        // ^C, and Ctrl+Shift+C, the old Copy, is the program's too.
+        // ^C, and Ctrl+Shift+A, no shortcut of the pane's, is not Select All.
         #expect(matchingDefault(press(Keysym.pageUp, 0)) == nil)
         #expect(matchingDefault(press(Keysym.pageUp, shift)) == nil)
         #expect(matchingDefault(press(Keysym.home, 0)) == nil)
         #expect(matchingDefault(press(0x63, control)) == nil)
         #expect(matchingDefault(press(0x76, control)) == nil)
-        #expect(matchingDefault(press(0x43, control | shift)) == nil)
+        #expect(matchingDefault(press(0x41, control | shift)) == nil)
         // Alt+Shift+PageUp is not Alt+PageUp: modifiers match exactly.
         #expect(matchingDefault(press(Keysym.pageUp, GDKKeyTranslation.ModifierBit.alt | shift)) == nil)
     }

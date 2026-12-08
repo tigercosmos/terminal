@@ -263,10 +263,11 @@ struct BrowserTests {
         #expect(opened.map(\.absoluteString) == ["https://example.com/"])
     }
 
-    /// The Mac's ⌘L and ⌘R, with Alt for ⌘.
+    /// The Mac's ⌘L and ⌘R, with Alt for ⌘, and the Linux Ctrl+Shift keys
+    /// beside them.
     @Test func theBrowserKeysAreTheMacOnes() {
-        #expect(Command.named(.focusAddressBar)?.accelerators == ["<Alt>l"])
-        #expect(Command.named(.reloadPage)?.accelerators == ["<Alt>r"])
+        #expect(Command.named(.focusAddressBar)?.accelerators == ["<Alt>l", "<Control><Shift>l"])
+        #expect(Command.named(.reloadPage)?.accelerators == ["<Alt>r", "<Control><Shift>r"])
         #expect(Command.named(.newBrowserTab)?.accelerators == [])
     }
 

@@ -30,9 +30,10 @@ the original feature bullet instead of adding separate entries for them.
   moment it opened
 - Linux shortcuts are now the Mac's, with Alt for Cmd and Ctrl for Opt:
   Alt+T for a new session, Alt+W to close a pane, Alt+C and Alt+V to copy
-  and paste, Alt+1–9 for projects and Ctrl+1–9 for tabs. The old
-  Ctrl+Shift keys go back to the programs in the terminal, and an Alt key
-  the app uses is no longer the shell's Meta key. Focus Pane takes
+  and paste, Alt+1–9 for projects and Ctrl+1–9 for tabs. The Ctrl+Shift
+  keys still work beside them — Ctrl+Shift+C and Ctrl+Shift+V copy and
+  paste, Ctrl+Shift+T opens a session. An Alt key the app uses is no
+  longer the shell's Meta key. Focus Pane takes
   Ctrl+Alt+arrows, which GNOME uses to switch workspaces until you free
   them in its keyboard settings
 

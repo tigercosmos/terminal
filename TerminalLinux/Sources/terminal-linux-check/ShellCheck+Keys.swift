@@ -71,7 +71,6 @@ extension ShellCheck {
         // not take is still the program's Meta key.
         try await expectReached("Alt+U", letter("u"), holding: alt, bytes: "1b75")
         try await expectReached("Alt+Y", letter("y"), holding: alt, bytes: "1b79")
-        try await expectReached("Ctrl+Shift+T, the old New Session", letter("t"), holding: control + [Keysym.shiftL], bytes: "14")
         try await expectReached("Tab", Keysym.tab, bytes: "09")
         try await expectReached("Shift+Tab", Keysym.tab, holding: [Keysym.shiftL], bytes: "1b5b5a")
         try await expectReached("F10", Keysym.f10, bytes: "1b5b32317e")
@@ -100,6 +99,18 @@ extension ShellCheck {
         input.tap(letter("1"), holding: control)
         try await until("the first tab") { project.selectedTabID == probeTab.id }
         try await expectNothingSince(count, "Alt+T opens a tab, Alt+W closes it, Ctrl+1 selects tab 1")
+
+        // The Linux terminals' keys work beside the Mac's: Ctrl+Shift+T
+        // opens a tab and Ctrl+Shift+W closes it.
+        count = reads().count
+        input.tap(letter("t"), holding: control + [Keysym.shiftL])
+        try await until("a new tab from Ctrl+Shift+T") { project.tabs.count == tabs + 1 }
+        try await untilPrompt(project.selectedSession, "that tab's prompt")
+        input.tap(letter("w"), holding: control + [Keysym.shiftL])
+        try await until("that tab to close") { project.tabs.count == tabs }
+        input.tap(letter("1"), holding: control)
+        try await until("the first tab again") { project.selectedTabID == probeTab.id }
+        try await expectNothingSince(count, "Ctrl+Shift+T opens a tab and Ctrl+Shift+W closes it")
 
         // Alt+D splits; Ctrl+Alt+arrows move focus; Alt+W closes the pane.
         count = reads().count

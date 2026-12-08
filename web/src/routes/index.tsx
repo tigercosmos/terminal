@@ -547,7 +547,9 @@ function Home() {
         </ul>
         <p className="text-muted-foreground">
           On Linux the keys are the same, with Alt for Cmd and Ctrl for Opt: Alt+T opens a session, Ctrl+Alt+arrows
-          move focus between panes. Resizing panes, Ctrl+Cmd+arrows on a Mac, is Shift+Alt+arrows there.
+          move focus between panes. Resizing panes, Ctrl+Cmd+arrows on a Mac, is Shift+Alt+arrows there. The
+          Ctrl+Shift keys of Linux terminals work too: Ctrl+Shift+C and Ctrl+Shift+V copy and paste, Ctrl+Shift+T
+          opens a session.
         </p>
       </section>
 

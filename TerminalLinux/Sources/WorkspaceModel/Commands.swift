@@ -4,7 +4,8 @@
 //
 //  The command list and the macOS shortcuts are from terminal/TerminalApp.swift
 //  (`TerminalCommands`) and terminal/CommandPaletteView.swift at c8401e4. The
-//  Linux keys are the macOS ones with Alt for ⌘ and Ctrl for ⌥.
+//  Linux keys are the macOS ones with Alt for ⌘ and Ctrl for ⌥, and beside
+//  them the Ctrl+Shift keys Linux terminals use.
 //
 
 import Foundation
@@ -22,6 +23,12 @@ import TerminalCore
 ///    the user's choice, for one set of keys on both systems. Where two Mac
 ///    keys would land on one (⌥⌘← and ⌃⌘← both Ctrl+Alt+Left), the rarer
 ///    command takes Shift+Alt instead.
+///    Beside its Mac key, a command keeps a Ctrl+Shift key in the way of
+///    Linux terminals (Ctrl+Shift+C, Ctrl+Shift+T), Ctrl+Shift+Alt for the
+///    rarer ones — also the user's choice: both sets work. They are this
+///    app's own table, not GNOME Terminal's: Ctrl+Shift+N is New Project
+///    and Ctrl+Shift+A is Next Agent. The Mac key comes first, and is the
+///    one the menus show.
 /// 2. Editor and find-bar commands that are plain keys stay *local* to
 ///    their own widget, so they never fire while a terminal has focus.
 /// 3. Bracket and equals keys list both keyvals (`bracketright` and
@@ -288,30 +295,34 @@ extension Command {
 
     private static var projectCommands: [Command] {
         [
-            Command(.newProject, "New Project", ["<Alt>n"], .model(
+            Command(.newProject, "New Project", ["<Alt>n", "<Control><Shift>n"], .model(
                 isEnabled: always, run: { $0.newProject() }
             )),
-            Command(.newSession, "New Session", ["<Alt>t"], .model(
+            Command(.newSession, "New Session", ["<Alt>t", "<Control><Shift>t"], .model(
                 isEnabled: always, run: { $0.newSession() }
             )),
             // macOS's ⇧⌘N. The app opens the window; the model knows none
             // but its own.
-            Command(.newWindow, "New Window", ["<Shift><Alt>n"], .hook(isEnabled: always)),
+            Command(.newWindow, "New Window", ["<Shift><Alt>n", "<Control><Shift><Alt>n"], .hook(isEnabled: always)),
             // No confirmation, running process or not: a product decision
             // kept from macOS. Disabled while the focused content has
             // unsaved edits and nothing is installed to ask about them: it
             // would stay open (`Project.closeBatch`), so the command would
             // do nothing — and closing it unasked would lose the edits.
-            Command(.closePane, "Close Pane", ["<Alt>w"], .model(
+            Command(.closePane, "Close Pane", ["<Alt>w", "<Control><Shift>w"], .model(
                 isEnabled: canCloseFocused, run: { $0.closeSelectedTab() }
             )),
-            Command(.quit, "Quit Terminal", ["<Alt>q"], .hook(isEnabled: always)),
+            Command(.quit, "Quit Terminal", ["<Alt>q", "<Control><Shift>q"], .hook(isEnabled: always)),
             Command(.settings, "Settings…", ["<Alt>comma"], .hook(isEnabled: always)),
-            Command(.commandPalette, "Command Palette…", ["<Alt>p"], .hook(isEnabled: always)),
-            Command(.nextProject, "Next Project", ["<Control><Alt>bracketright", "<Control><Alt>braceright"], .model(
+            Command(.commandPalette, "Command Palette…", ["<Alt>p", "<Control><Shift>p"], .hook(isEnabled: always)),
+            Command(.nextProject, "Next Project", [
+                "<Control><Alt>bracketright", "<Control><Alt>braceright", "<Control><Shift><Alt>Page_Down",
+            ], .model(
                 isEnabled: hasSeveralProjects, run: { $0.selectNextProject() }
             )),
-            Command(.previousProject, "Previous Project", ["<Control><Alt>bracketleft", "<Control><Alt>braceleft"], .model(
+            Command(.previousProject, "Previous Project", [
+                "<Control><Alt>bracketleft", "<Control><Alt>braceleft", "<Control><Shift><Alt>Page_Up",
+            ], .model(
                 isEnabled: hasSeveralProjects, run: { $0.selectPreviousProject() }
             )),
         ] + (1...9).map { number in
@@ -328,7 +339,7 @@ extension Command {
             )
         } + [
             Command(
-                .nextAgentNeedingAttention, "Next Agent Needing Attention", ["<Shift><Alt>a"],
+                .nextAgentNeedingAttention, "Next Agent Needing Attention", ["<Shift><Alt>a", "<Control><Shift>a"],
                 .hook(isEnabled: always)
             ),
         ]
@@ -337,9 +348,9 @@ extension Command {
     private static var terminalCommands: [Command] {
         let terminalFocused: @MainActor (Workspace) -> Bool = { $0.focusedSession != nil }
         return [
-            Command(.copy, "Copy", ["<Alt>c"], scope: .pane, .hook(isEnabled: terminalFocused)),
-            Command(.paste, "Paste", ["<Alt>v"], scope: .pane, .hook(isEnabled: terminalFocused)),
-            Command(.clearTerminal, "Clear Terminal", ["<Alt>k"], .model(
+            Command(.copy, "Copy", ["<Alt>c", "<Control><Shift>c"], scope: .pane, .hook(isEnabled: terminalFocused)),
+            Command(.paste, "Paste", ["<Alt>v", "<Control><Shift>v"], scope: .pane, .hook(isEnabled: terminalFocused)),
+            Command(.clearTerminal, "Clear Terminal", ["<Alt>k", "<Control><Shift>k"], .model(
                 isEnabled: terminalFocused, run: { $0.focusedSession?.clear() }
             )),
             // Opens the find bar of whatever is focused, seeded with the
@@ -348,7 +359,7 @@ extension Command {
             // only for what can be searched (`canFind`), so the key reaches
             // a diff, or a file before its editor exists. The one ⌘F of the
             // Mac: an editor's find too, so `editorFind` has no key.
-            Command(.find, "Find…", ["<Alt>f"], .hook(isEnabled: { $0.canFind })),
+            Command(.find, "Find…", ["<Alt>f", "<Control><Shift>f"], .hook(isEnabled: { $0.canFind })),
             // ⌘G of the Mac, from anywhere in the window, as Find… is: the
             // focused terminal's matches, or the focused editor's. So it has
             // the key, and the bars' and editors' own Find Next have none.
@@ -422,24 +433,27 @@ extension Command {
     }
 
     private static var viewCommands: [Command] {
-        func panel(_ id: CommandID, _ title: String, _ key: String, _ kind: RightPanel) -> Command {
-            Command(id, title, [key], .model(
+        func panel(_ id: CommandID, _ title: String, _ keys: [String], _ kind: RightPanel) -> Command {
+            Command(id, title, keys, .model(
                 isEnabled: { hasProject($0) && $0.availablePanels.contains(kind) },
                 run: { $0.togglePanel(kind) }
             ))
         }
         return [
-            Command(.toggleLeftSidebar, "Toggle Left Sidebar", ["<Alt>b"], .model(
+            Command(.toggleLeftSidebar, "Toggle Left Sidebar", ["<Alt>b", "<Control><Shift>b"], .model(
                 isEnabled: always, run: { $0.isLeftSidebarVisible.toggle() }
             )),
-            Command(.toggleRightSidebar, "Toggle Right Sidebar", ["<Shift><Alt>b"], .model(
+            Command(.toggleRightSidebar, "Toggle Right Sidebar", ["<Shift><Alt>b", "<Control><Shift><Alt>b"], .model(
                 isEnabled: { hasProject($0) && !$0.availablePanels.isEmpty },
                 run: { $0.isRightPanelVisible.toggle() }
             )),
-            panel(.toggleFilesPanel, "Toggle Files Panel", "<Shift><Alt>e", .files),
-            panel(.toggleGitPanel, "Toggle Git Panel", "<Shift><Alt>g", .git),
-            panel(.toggleComparePanel, "Toggle Compare Panel", "<Shift><Alt>c", .compare),
-            panel(.toggleInfoPanel, "Toggle Info Panel", "<Shift><Alt>i", .info),
+            panel(.toggleFilesPanel, "Toggle Files Panel", ["<Shift><Alt>e", "<Control><Shift>e"], .files),
+            panel(.toggleGitPanel, "Toggle Git Panel", ["<Shift><Alt>g", "<Control><Shift>g"], .git),
+            // Ctrl+Shift+C is the terminal's Copy, so Compare's Linux key is M.
+            panel(.toggleComparePanel, "Toggle Compare Panel", ["<Shift><Alt>c", "<Control><Shift>m"], .compare),
+            // Ctrl+Shift+I overrides GTK's Inspector key, which runs in the
+            // bubble phase after application accelerators.
+            panel(.toggleInfoPanel, "Toggle Info Panel", ["<Shift><Alt>i", "<Control><Shift>i"], .info),
             // No key and no menu item, as on macOS: a debug aid the palette
             // offers once the window that draws the badge installs the hook.
             // The palette reads "Hide FPS Counter" while it shows.
@@ -496,20 +510,22 @@ extension Command {
         commands += [
             Command(
                 .focusPreviousPane, "Focus Previous Pane",
-                ["<Alt>bracketleft"],
+                ["<Alt>bracketleft", "<Control><Shift>bracketleft", "<Control><Shift>braceleft"],
                 .model(isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.focusPrevious() })
             ),
             Command(
                 .focusNextPane, "Focus Next Pane",
-                ["<Alt>bracketright"],
+                ["<Alt>bracketright", "<Control><Shift>bracketright", "<Control><Shift>braceright"],
                 .model(isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.focusNext() })
             ),
             // Shift+Return alone stays the program's: Claude Code's newline.
-            Command(.togglePaneZoom, "Toggle Pane Zoom", ["<Shift><Alt>Return"], .model(
-                isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.toggleZoom() }
-            )),
             Command(
-                .equalizePanes, "Equalize Panes", ["<Control><Alt>equal", "<Control><Alt>plus"],
+                .togglePaneZoom, "Toggle Pane Zoom", ["<Shift><Alt>Return", "<Control><Shift>Return"],
+                .model(isEnabled: hasSplit, run: { $0.selectedProject?.selectedTab?.toggleZoom() })
+            ),
+            Command(
+                .equalizePanes, "Equalize Panes",
+                ["<Control><Alt>equal", "<Control><Alt>plus", "<Control><Shift><Alt>equal", "<Control><Shift><Alt>plus"],
                 // Only while it would move a divider (rule 4).
                 .model(
                     isEnabled: { $0.selectedProject?.selectedTab?.canEqualize == true },
@@ -547,10 +563,10 @@ extension Command {
             Command(.newBrowserPane, "New Browser Pane", [], .model(
                 isEnabled: canSplit, run: { $0.newBrowserPane() }
             )),
-            Command(.focusAddressBar, "Focus Address Bar", ["<Alt>l"], .model(
+            Command(.focusAddressBar, "Focus Address Bar", ["<Alt>l", "<Control><Shift>l"], .model(
                 isEnabled: browserFocused, run: { $0.selectedBrowser?.focusAddressBar() }
             )),
-            Command(.reloadPage, "Reload Page", ["<Alt>r"], .model(
+            Command(.reloadPage, "Reload Page", ["<Alt>r", "<Control><Shift>r"], .model(
                 isEnabled: browserFocused, run: { $0.selectedBrowser?.reload() }
             )),
             Command(.stopLoading, "Stop Loading", [], .model(

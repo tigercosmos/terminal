@@ -11,7 +11,8 @@ import WorkspaceFakes
 @testable import WorkspaceModel
 
 /// The command table's rules: unique names and keys, the macOS keys with Alt
-/// for ⌘ and Ctrl for ⌥, no key the desktop or typing needs, titles that
+/// for ⌘ and Ctrl for ⌥, the Linux Ctrl+Shift keys beside them, no key the
+/// desktop or typing needs, titles that
 /// carry their translations over from macOS, and the model commands doing
 /// what they say.
 struct CommandTableTests {
@@ -111,6 +112,30 @@ struct CommandTableTests {
         ]
         for (id, accelerator) in expected {
             #expect(Command.named(id)?.accelerators.first == accelerator, "\(id)")
+        }
+    }
+
+    /// Beside the Mac's key, each command keeps the Ctrl+Shift key Linux
+    /// terminals give it: both work, and the Mac's stays first, the one the
+    /// menus show.
+    @Test func theLinuxControlShiftKeysWorkBesideTheMacOnes() {
+        let expected: [(CommandID, String)] = [
+            (.newProject, "<Control><Shift>n"), (.newSession, "<Control><Shift>t"),
+            (.newWindow, "<Control><Shift><Alt>n"), (.closePane, "<Control><Shift>w"),
+            (.quit, "<Control><Shift>q"), (.commandPalette, "<Control><Shift>p"),
+            (.nextProject, "<Control><Shift><Alt>Page_Down"), (.previousProject, "<Control><Shift><Alt>Page_Up"),
+            (.nextAgentNeedingAttention, "<Control><Shift>a"), (.copy, "<Control><Shift>c"),
+            (.paste, "<Control><Shift>v"), (.clearTerminal, "<Control><Shift>k"), (.find, "<Control><Shift>f"),
+            (.toggleLeftSidebar, "<Control><Shift>b"), (.toggleRightSidebar, "<Control><Shift><Alt>b"),
+            (.toggleFilesPanel, "<Control><Shift>e"), (.toggleGitPanel, "<Control><Shift>g"),
+            (.toggleComparePanel, "<Control><Shift>m"), (.toggleInfoPanel, "<Control><Shift>i"),
+            (.focusPreviousPane, "<Control><Shift>bracketleft"), (.focusNextPane, "<Control><Shift>braceright"),
+            (.togglePaneZoom, "<Control><Shift>Return"), (.equalizePanes, "<Control><Shift><Alt>equal"),
+            (.focusAddressBar, "<Control><Shift>l"), (.reloadPage, "<Control><Shift>r"),
+        ]
+        for (id, accelerator) in expected {
+            let accelerators = Command.named(id)?.accelerators ?? []
+            #expect(accelerators.dropFirst().contains(accelerator), "\(id)")
         }
     }
 
