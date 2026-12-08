@@ -143,6 +143,8 @@ extension ShellCheck {
         expect(third.customName == "delta", "Escape leaves the name as it was")
         third.rename(to: "gamma")
 
+        try await projectRowRename(of: project, input: input)
+
         // Where the drags go: the right half of the split's right pane, and
         // the sidebar, where nothing takes a tab.
         try await placeAndFocusWindow()
@@ -240,13 +242,59 @@ extension ShellCheck {
         input.click(3)
     }
 
-    private func chooseMenuItem(_ item: String, input: NestedInput) async throws {
-        try await until("the tab menu") { [self] in menuItem(item) != nil }
+    func chooseMenuItem(_ item: String, input: NestedInput) async throws {
+        try await until("the menu") { [self] in menuItem(item) != nil }
         let entry = try unwrap(menuItem(item), "\(item) in the menu")
         let at = try unwrap(rootCenter(of: entry), "a point on it")
         input.move(toRootX: at.x, y: at.y)
         await settle(0.1)
         input.click(1)
+    }
+
+    /// Rename… from a project row's menu in the sidebar: the field takes the
+    /// name's place and holds the keyboard once the menu has gone, and what
+    /// is typed there names the project.
+    private func projectRowRename(of project: Project, input: NestedInput) async throws {
+        try await placeAndFocusWindow()
+        let name = try unwrap(sidebarLabel(project.name), "the project's row in the sidebar")
+        let point = try unwrap(rootCenter(of: name), "a point on it")
+        input.move(toRootX: point.x, y: point.y)
+        await settle(0.1)
+        input.click(3)
+        try await chooseMenuItem("Rename…", input: input)
+        try await renameField(in: window.sidebar.widget, "the project's row")
+        expect(true, "Rename… on a project row puts a field holding the keyboard in the row")
+        input.type("renamed")
+        input.tap(Keysym.returnKey)
+        try await until("the project's new name") { project.customName == "renamed" }
+        expect(true, "typing a name and Return renames the project")
+        project.rename(to: "tabs")
+    }
+
+    private func sidebarLabel(_ text: String) -> UnsafeMutablePointer<GtkWidget>? {
+        descendants(of: window.sidebar.widget, type: gtk_label_get_type()).first {
+            Self.labelText($0) == text && gtk_widget_get_mapped($0) != 0
+                && gtk_widget_is_ancestor($0, window.sidebar.agentsWidget) == 0
+        }
+    }
+
+    /// Waits for a rename field shown under `root` and holding the
+    /// keyboard, and for it to still be there a moment later: a field that
+    /// opens while its menu closes loses the keyboard and goes at once.
+    func renameField(in root: UnsafeMutablePointer<GtkWidget>, _ what: String) async throws {
+        func field() -> UnsafeMutablePointer<GtkWidget>? {
+            descendants(of: root, type: gtk_entry_get_type()).first { gtk_widget_get_mapped($0) != 0 }
+        }
+        try await until("the rename field in \(what)") { field() != nil }
+        await settle(0.3)
+        do {
+            try await until("the keyboard in the rename field in \(what)") { [self] in
+                field().map { isFocus(inside: $0) } == true
+            }
+        } catch {
+            let focus = focusedWidget().map { String(cString: terminal_object_type_name(UnsafeMutableRawPointer($0))) }
+            throw CheckFailure("\(error); the field is \(field() == nil ? "gone" : "shown"), the focus on \(focus ?? "nothing")")
+        }
     }
 
     /// Right-click on a file tab: Reveal in File Manager selects it in its
@@ -407,7 +455,7 @@ extension ShellCheck {
     }
 
     /// A shown menu item labelled `label`, in any of the app's windows.
-    private func menuItem(_ label: String) -> UnsafeMutablePointer<GtkWidget>? {
+    func menuItem(_ label: String) -> UnsafeMutablePointer<GtkWidget>? {
         descendants(of: window.widget, type: gtk_popover_menu_get_type())
             .filter { gtk_widget_get_mapped($0) != 0 }
             .flatMap { descendants(of: $0, type: gtk_label_get_type()) }

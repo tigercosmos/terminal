@@ -113,6 +113,35 @@ extension ShellCheck {
         expect(widgetLabels(in: window.sidebar.agentsWidget).contains("working"), "the Agents section lists it, working")
         try await shoot("agents-working")
 
+        // Rename Agent… from the row's menu: a field in the row, holding the
+        // keyboard once the menu has gone, and what is typed names the agent.
+        do {
+            let input = try unwrap(input, "the injector")
+            try await placeAndFocusWindow()
+            let location = try unwrap(
+                descendants(of: window.sidebar.agentsWidget, type: gtk_label_get_type()).first {
+                    Self.labelText($0).hasPrefix("agent-work › ")
+                }, "the agent's row"
+            )
+            let point = try unwrap(rootCenter(of: location), "a point on it")
+            input.move(toRootX: point.x, y: point.y)
+            await settle(0.1)
+            input.click(3)
+            try await chooseMenuItem("Rename Agent…", input: input)
+            try await renameField(in: window.sidebar.agentsWidget, "the agent's row")
+            expect(true, "Rename Agent… puts a field holding the keyboard in the agent's row")
+            input.type("reviewer")
+            input.tap(Keysym.returnKey)
+            try await until("the agent's new name") { [self] in
+                widgetLabels(in: window.sidebar.agentsWidget).contains("reviewer")
+            }
+            expect(true, "typing a name and Return renames the agent")
+            // The automatic name again, which the notifications below quote.
+            agentsMonitor.rename(sessionID: agentSession.id, to: nil)
+            workspace.revealSession(id: neighbour.id)
+            try await until("the neighbour focused again") { [self] in workspace.focusedSession === neighbour }
+        }
+
         // Blocked, in a pane the user is not looking at: a notification.
         let before = recorder.notifications.count
         surface(agentSession)?.sendText("\n")

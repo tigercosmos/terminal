@@ -194,6 +194,31 @@ struct AgentViewsTests {
         #expect(agents.renamed.first?.1 == "  Reviewer ")
         #expect(section.renamingSessionID == nil)
 
+        // A field left as it began names nothing: the agent keeps its own.
+        section.beginRename(session.id)
+        emitActivate(row.renameEntry)
+        drainMainLoop()
+        #expect(agents.renamed.count == 1)
+        #expect(section.renamingSessionID == nil)
+
+        // Rename Agent… from the menu opens the field once the menu has
+        // gone, whose closing would take the keyboard from it.
+        let menu = section.prepareMenu(for: session.id)
+        #expect(Widgets.activateAction(section.widget, "agents.rename"))
+        #expect(section.renamingSessionID == nil, "not while the menu is closing")
+        section.endMenu(menu)
+        drainMainLoop()
+        #expect(section.renamingSessionID == session.id)
+        section.finishRename(session.id, to: nil)
+
+        // Another menu opened before the field could: the request is dropped.
+        section.prepareMenu(for: session.id)
+        #expect(Widgets.activateAction(section.widget, "agents.rename"))
+        let later = section.prepareMenu(for: session.id)
+        drainMainLoop()
+        #expect(section.renamingSessionID == nil)
+        section.endMenu(later)
+
         // Collapsing hides the rows, not the heading.
         section.toggleCollapsed()
         #expect(gtk_revealer_get_reveal_child(terminal_gtk_revealer(section.revealer)) == 0)

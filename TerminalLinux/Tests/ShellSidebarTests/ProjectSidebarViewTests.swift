@@ -323,6 +323,36 @@ struct ProjectSidebarViewTests {
         #expect(sidebar.renamingProjectID != nil)
     }
 
+    /// Rename… from the menu opens the field once the menu has gone — the
+    /// closing menu takes the keyboard back, and a field already open would
+    /// lose it and end the rename — and not at all once another menu has
+    /// opened since.
+    @Test func renameFromTheMenuWaitsForTheMenuToGo() throws {
+        let logged = NoNewProblems()
+        defer { logged.check() }
+        let (workspace, _) = makeWorkspace(projects: 2)
+        let (sidebar, window) = makeSidebar(workspace)
+        defer { gtk_window_destroy(terminal_gtk_window(window)) }
+        let project = workspace.projects[0]
+
+        let menu = sidebar.prepareMenu(for: project)
+        #expect(Widgets.activateAction(sidebar.widget, "sidebar.rename"))
+        #expect(sidebar.renamingProjectID == nil, "not while the menu is closing")
+        sidebar.endMenu(menu)
+        drainMainLoop()
+        #expect(sidebar.renamingProjectID == project.id, "the menu's project, not the selected one")
+        #expect(try #require(sidebar.row(for: project.id)).isShowingRenameField)
+        sidebar.finishRename(of: project, to: nil)
+
+        // Another menu opened before the field could: the request is dropped.
+        sidebar.prepareMenu(for: project)
+        #expect(Widgets.activateAction(sidebar.widget, "sidebar.rename"))
+        let later = sidebar.prepareMenu(for: workspace.projects[1])
+        drainMainLoop()
+        #expect(sidebar.renamingProjectID == nil)
+        sidebar.endMenu(later)
+    }
+
     @Test func contextMenuItemsAndEnabledStates() throws {
         let logged = NoNewProblems()
         defer { logged.check() }

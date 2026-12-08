@@ -286,7 +286,21 @@ public final class ProjectSidebarView: ShellView {
                 project.newSession()
             },
             command("rename", isEnabled: { view, _ in view.renamingProjectID == nil }) { view, project in
-                view.beginRename(of: project)
+                // From the menu the field opens once the menu has gone: GTK
+                // runs the item while the menu is closing, and the menu's
+                // going gives the keyboard back to where it was — which,
+                // were the field already open, would take the keyboard from
+                // it and so end the rename the moment it began. F2 has no
+                // menu to wait for. A menu opened or a rename begun in
+                // between drops the request: it is no longer what was asked.
+                guard view.menuTargetID != nil else { return view.beginRename(of: project) }
+                let projectID = project.id
+                let menu = view.menuSerial
+                GLibTimeout.once(after: 0) { [weak view] in
+                    guard let view, view.menuSerial == menu, view.renamingProjectID == nil,
+                          let project = view.workspace.projects.first(where: { $0.id == projectID }) else { return }
+                    view.beginRename(of: project)
+                }
             },
             command("automatic-title", isEnabled: { _, project in project.customName != nil }) { _, project in
                 project.rename(to: nil)

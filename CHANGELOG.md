@@ -25,6 +25,9 @@ the original feature bullet instead of adding separate entries for them.
   menu now opens a field in the tab itself and keeps what you type, and
   dragging a tab along the strip reorders it as the pointer crosses the
   others
+- On Linux, Rename… on a project and Rename Agent… on an agent in the
+  sidebar now open the field to type the name in; it used to close the
+  moment it opened
 - Linux shortcuts are now the Mac's, with Alt for Cmd and Ctrl for Opt:
   Alt+T for a new session, Alt+W to close a pane, Alt+C and Alt+V to copy
   and paste, Alt+1–9 for projects and Ctrl+1–9 for tabs. The old

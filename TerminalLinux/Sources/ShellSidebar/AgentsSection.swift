@@ -220,7 +220,20 @@ final class AgentsSection {
         }
         return [
             command("rename", isEnabled: { [weak self] row in self?.renamingSessionID != row.sessionID }) { section, row in
-                section.beginRename(row.sessionID)
+                // From the menu the field opens once the menu has gone: GTK
+                // runs the item while the menu is closing, and the menu's
+                // going gives the keyboard back to where it was — which,
+                // were the field already open, would take the keyboard from
+                // it and so end the rename the moment it began. F2 has no
+                // menu to wait for. A menu opened or a rename begun in
+                // between drops the request: it is no longer what was asked.
+                guard section.menuTargetID != nil else { return section.beginRename(row.sessionID) }
+                let sessionID = row.sessionID
+                let menu = section.menuSerial
+                GLibTimeout.once(after: 0) { [weak section] in
+                    guard let section, section.menuSerial == menu, section.renamingSessionID == nil else { return }
+                    section.beginRename(sessionID)
+                }
             },
             command("use-name", isEnabled: { $0.item?.hasCustomLabel == true }) { section, row in
                 section.source.rename(row.sessionID, nil)
@@ -248,23 +261,34 @@ final class AgentsSection {
         for sessionID: UUID, at point: (x: Double, y: Double), in anchor: UnsafeMutablePointer<GtkWidget>
     ) -> UnsafeMutablePointer<GtkWidget>? {
         guard gtk_widget_get_mapped(anchor) != 0 else { return nil }
-        menuSerial += 1
-        let serial = menuSerial
-        menuTargetID = sessionID
-        actions.refresh()
+        let serial = prepareMenu(for: sessionID)
         let model = Menus.make(contextMenuItems(for: sessionID))
         defer { g_object_unref(UnsafeMutableRawPointer(model)) }
         let popover = Menus.popover(model, at: point, in: anchor)
         GObjectSignal.connect(popover, "closed") { [weak self] in
             // After the chosen item has run: GTK closes the menu first and
             // activates the item next, in the same turn.
-            GLibTimeout.once(after: 0) { [weak self] in
-                guard let self, self.menuSerial == serial else { return }
-                self.menuTargetID = nil
-                self.actions.refresh()
-            }
+            GLibTimeout.once(after: 0) { [weak self] in self?.endMenu(serial) }
         }
         return popover
+    }
+
+    /// Points the actions at `sessionID`'s agent and refreshes their enabled
+    /// states. Returns the menu's number, for `endMenu`.
+    @discardableResult
+    func prepareMenu(for sessionID: UUID) -> Int {
+        menuSerial += 1
+        menuTargetID = sessionID
+        actions.refresh()
+        return menuSerial
+    }
+
+    /// Points the actions back at the focused row — unless a later menu has
+    /// opened since `menu`, whose target this must not clear.
+    func endMenu(_ menu: Int) {
+        guard menu == menuSerial else { return }
+        menuTargetID = nil
+        actions.refresh()
     }
 
     // MARK: - Rename
@@ -304,6 +328,9 @@ final class AgentRow {
     private let subagentBox: UnsafeMutablePointer<GtkWidget>
     private var subagentLines: [(badge: AgentBadge, label: UnsafeMutablePointer<GtkWidget>, box: UnsafeMutablePointer<GtkWidget>)] = []
     private var isFinishing = false
+    /// The field's text as the rename began, read back from the field: a
+    /// commit of the same text changes nothing (`finish`).
+    private var renameStartText: String?
 
     init(sessionID: UUID, section: AgentsSection) {
         self.sessionID = sessionID
@@ -386,6 +413,7 @@ final class AgentRow {
         let showing = gtk_stack_get_visible_child_name(terminal_gtk_stack(nameStack)).map { String(cString: $0) }
         if isRenaming, showing != "entry" {
             gtk_editable_set_text(terminal_gtk_editable(renameEntry), item.editableName)
+            renameStartText = String(cString: gtk_editable_get_text(terminal_gtk_editable(renameEntry)))
             gtk_stack_set_visible_child_name(terminal_gtk_stack(nameStack), "entry")
             isFinishing = false
         } else if !isRenaming, showing != "label" {
@@ -424,11 +452,14 @@ final class AgentRow {
         gtk_editable_select_region(terminal_gtk_editable(renameEntry), 0, -1)
     }
 
+    /// A field left as it began changes nothing: reopening Rename and
+    /// leaving it must not turn the agent's own name into a name of the
+    /// user's, which would then stay when the agent's changes.
     private func finish(apply: Bool) {
         guard !isFinishing, let section, section.renamingSessionID == sessionID else { return }
         isFinishing = true
         let text = String(cString: gtk_editable_get_text(terminal_gtk_editable(renameEntry)))
-        section.finishRename(sessionID, to: apply ? text : nil)
+        section.finishRename(sessionID, to: apply && text != renameStartText ? text : nil)
         isFinishing = false
     }
 

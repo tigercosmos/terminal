@@ -479,11 +479,12 @@ public final class ProjectTabsView: ShellView {
     /// GTK runs the item while the menu is closing, and the menu's going
     /// gives the keyboard back to where it was before — the terminal —
     /// which, were the field already open, would take the keyboard from it
-    /// and so end the rename the moment it began.
+    /// and so end the rename the moment it began. Another menu opened in
+    /// between drops the request: the field would open under it.
     func beginRenameAfterMenu(of tab: PaneTab) {
         let tabID = tab.id
         GLibTimeout.once(after: 0) { [weak self] in
-            guard let self, let tab = workspace.selectedProject?.tabs.first(where: { $0.id == tabID }) else { return }
+            guard let self, tabMenu == nil, let tab = workspace.selectedProject?.tabs.first(where: { $0.id == tabID }) else { return }
             beginRename(of: tab)
         }
     }
