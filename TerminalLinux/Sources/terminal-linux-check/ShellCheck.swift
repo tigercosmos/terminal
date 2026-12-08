@@ -295,6 +295,15 @@ final class ShellCheck {
         if styleSheets == nil { styleSheets = StyleSheets() }
         let root = root
         let shellPath = quietShell
+        // A `claude` that does nothing, first on every pane's `PATH`: the
+        // resume a relaunch types must not start a Claude Code installed on
+        // this machine, which would take the pane's screen and act as the
+        // user. The agents step runs its own stand-in by its full path.
+        let stubs = "\(root)/stubbin"
+        try? FileManager.default.createDirectory(atPath: stubs, withIntermediateDirectories: true)
+        FileManager.default.createFile(
+            atPath: "\(stubs)/claude", contents: Data("#!/bin/sh\nexit 0\n".utf8), attributes: [.posixPermissions: 0o755]
+        )
         let shell = AppShell(
             application: application, paths: paths, styleSheets: styleSheets, effects: isolatingAgents(recorder.effects),
             // Armed, so `terminal-cli` outside any pane finds the app through
@@ -306,8 +315,11 @@ final class ShellCheck {
             // own, so `terminal +pane` works from inside a pane.
             let automation = factory.cliEnvironment
             factory.launchOptions = { session in
-                TerminalLaunchOptions(
-                    cliEnvironment: automation(session).merging([
+                let environment = automation(session)
+                let path = environment["PATH"] ?? ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+                return TerminalLaunchOptions(
+                    cliEnvironment: environment.merging([
+                        "PATH": "\(stubs):\(path)",
                         "PS1": "$ ", "HISTFILE": "/dev/null",
                         // OSC 7 at every prompt, so each shell reports its
                         // directory whether or not its pane has focus. And

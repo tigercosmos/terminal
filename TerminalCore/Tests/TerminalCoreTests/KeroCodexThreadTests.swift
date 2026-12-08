@@ -181,7 +181,7 @@ struct KeroCodexThreadTests {
             [.modificationDate: written], ofItemAtPath: firstURL.path
         )
         // `second` moved to another day, so its known path no longer exists.
-        try FileManager.default.removeItem(at: secondURL)
+        #expect(unlink(secondURL.path) == 0)
         let moved = try writeRollout(home: home, day: "2026/11/03", id: second, cwd: "/b")
 
         let threads = KeroAgentResume.codexLiveThreads(codexHome: home, known: known)

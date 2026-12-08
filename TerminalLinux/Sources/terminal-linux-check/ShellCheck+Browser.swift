@@ -94,8 +94,11 @@ extension ShellCheck {
         input.tap(Keysym.returnKey)
         try await until("page one", timeout: 15) { browser.title == "Check Page One" }
         expect(browser.urlString == "\(base)/one.html", "typing 127.0.0.1:port loads it over http (\(browser.urlString))")
-        expect(stripTitle(of: restoredTab) == "Check Page One", "the page's title is the tab's")
-        expect(window.title == "Check Page One", "and the window's")
+        // The strip and the window follow the model a turn later.
+        try await until("the tab to take the page's title") { [self] in stripTitle(of: restoredTab) == "Check Page One" }
+        expect(true, "the page's title is the tab's")
+        try await until("the window to take it") { [self] in window.title == "Check Page One" }
+        expect(true, "and the window's")
         let shownAddress = String(cString: gtk_editable_get_text(terminal_gtk_editable(surface.addressEntry)))
         expect(shownAddress == "\(base)/one.html", "the address bar shows the page's real address")
         try await until("the page's icon", timeout: 8) { surface.favicon != nil }
