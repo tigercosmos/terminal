@@ -32,7 +32,19 @@ public enum GtkTestDisplay {
     /// its first thread.
     // A display too: GTK 4.6 answers a second check as initialized after a
     // first one failed, as in a run of every target in one process.
-    private static let gtkIsOpen: Bool = gtk_init_check() != 0 && gdk_display_get_default() != nil
+    //
+    // Drawn with Cairo, unless the run names a renderer. A GL context is
+    // current on one thread, and that is the one thread identity this serial
+    // use does not get around: a window a test presented was drawn by GSK's
+    // GL renderer on one pool thread, the queue moved to another across an
+    // `await`, `gdk_gl_context_make_current` failed there, and GSK aborted
+    // the whole test process on its incomplete framebuffer — now and then,
+    // on CI. Nothing here tests GSK's choice of renderer; the pane's own GL
+    // is checked by programs that run GTK on their first thread.
+    private static let gtkIsOpen: Bool = {
+        setenv("GSK_RENDERER", "cairo", 0)
+        return gtk_init_check() != 0 && gdk_display_get_default() != nil
+    }()
 
     /// libadwaita's own initialization, which `AdwApplication` would do in
     /// the app and its style manager needs; once, after GTK's.
