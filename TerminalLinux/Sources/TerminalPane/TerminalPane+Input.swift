@@ -357,6 +357,12 @@ extension TerminalPane {
     public func automationCompose(_ text: String) -> CGRect? {
         preeditText = text
         updatePreeditOverlay()
+        return automationCompositionFrame
+    }
+
+    /// Where the composition overlay is, in the drawing area's points; nil
+    /// when it is hidden. For a composition a check's input method made.
+    public var automationCompositionFrame: CGRect? {
         guard gtk_widget_get_visible(preeditLabel) != 0, let geometry else { return nil }
         let left = CGFloat(gtk_widget_get_margin_start(preeditLabel))
         let right = CGFloat(gtk_widget_get_margin_end(preeditLabel))
@@ -365,6 +371,10 @@ extension TerminalPane {
             width: geometry.viewSize.width - left - right, height: geometry.metrics.cellHeight
         )
     }
+
+    /// The pane's input method, a GtkIMMulticontext, for a check that puts
+    /// an input method of its own behind it.
+    public var automationInputMethod: UnsafeMutablePointer<GtkIMContext> { inputMethod }
 
     /// Where the input method was last told the composition is.
     public var automationCursorLocation: CGRect? {

@@ -305,11 +305,18 @@ let package = Package(
             ],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
+        // An input method for the checks, so a composition can be typed with
+        // real keys where no fcitx5 or IBus runs. Not a piece of the app.
+        .target(
+            name: "CCheckInputMethod",
+            dependencies: ["CGtk"]
+        ),
         .executableTarget(
             name: "pane-pointer-check",
             dependencies: [
                 "PanePointerGtk", "TerminalPane", "SurfacePointer", "SurfaceKeys", "TerminalSurface",
                 "AlacrittyHost", "CTerminalAlacritty", "PaneGlyphs", "GLibMainQueue", "GtkInterop", "CGtk", "CheckSupport",
+                "CCheckInputMethod",
                 .product(name: "TerminalCore", package: "TerminalCore"),
             ] + combineDependencies,
             swiftSettings: [.defaultIsolation(MainActor.self)]

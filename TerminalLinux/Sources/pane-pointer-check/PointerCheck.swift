@@ -124,6 +124,9 @@ final class PointerCheck {
         await step("pointer shape: OSC 22", pointerShape)
         await step("smooth scrolling (synthetic events)", smoothScrolling)
         await step("keyboard: real key events", keyboard)
+        #if DEBUG
+        await step("input method: a composition typed with real keys", inputMethod)
+        #endif
         await step("typing and the viewport", typingAndViewport)
         await step("detach", detach)
         notes.append("check took \(String(format: "%.1f", Double((ContinuousClock.now - started).components.seconds))) s")

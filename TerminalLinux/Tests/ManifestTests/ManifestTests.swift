@@ -135,6 +135,11 @@ struct ManifestTests {
         // Nor what the checks share: their display guard and input injector
         // are no part of the app.
         #expect(!manifest.closure(of: app).contains("CheckSupport") && !manifest.closure(of: host).contains("CheckSupport"))
+        // Nor the input method the checks type a composition through.
+        #expect(
+            !manifest.closure(of: app).contains("CCheckInputMethod")
+                && !manifest.closure(of: host).contains("CCheckInputMethod")
+        )
         // A piece the app would join itself is the host's to join.
         let pieces = Set(manifest.targets.filter { $0.kind == .target }.map(\.name))
             .subtracting(Self.sharedModules).subtracting(Self.compositionLibraries)

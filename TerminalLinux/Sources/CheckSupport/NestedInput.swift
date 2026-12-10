@@ -161,6 +161,7 @@ package enum Keysym {
     package static let right: UInt = 0xff53
     package static let down: UInt = 0xff54
     package static let tab: UInt = 0xff09
+    package static let backspace: UInt = 0xff08
     package static let escape: UInt = 0xff1b
     package static let f10: UInt = 0xffc7
 }
