@@ -57,13 +57,21 @@ struct ChildProcessReapingTests {
 
         // Asked the way `ChildProcessExit` asks: an auto-reaped child is
         // gone before anyone can, and this fails with `ECHILD`.
+        //
+        // So does a child Foundation reaped first. Its SIGCHLD handler
+        // reaps on a thread of its own as soon as the child ends, and on a
+        // busy CI runner `exit 7` ended and was reaped before this thread
+        // reached `waitid`: the test failed here now and then with nothing
+        // wrong. Foundation then has the status, which the kernel's own
+        // reaping would have thrown away, so the check below still tells
+        // the two apart.
         var info = siginfo_t()
         var result: Int32
         repeat {
             result = waitid(P_PID, id_t(process.processIdentifier), &info, WEXITED | WNOWAIT)
         } while result == -1 && errno == EINTR
-        guard result == 0 else { return 5 }
-        guard info._sifields._sigchld.si_status == 7 else { return 6 }
+        guard result == 0 || errno == ECHILD else { return 5 }
+        guard result != 0 || info._sifields._sigchld.si_status == 7 else { return 6 }
         let exit = ChildProcessExit(process)
         exit.waitUntilExit()
         guard !exit.isRunning, exit.terminationStatus == 7 else { return 7 }
