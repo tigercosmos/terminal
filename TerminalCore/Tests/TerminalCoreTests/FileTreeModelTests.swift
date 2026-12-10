@@ -55,6 +55,25 @@ private final class FixtureTree {
     }
 }
 
+/// Fills `directory` with `count` empty files, off the caller's actor.
+///
+/// The tests that need tens of thousands of files made them one Foundation
+/// call at a time on the main actor, which every test in this suite shares.
+/// On a four-core CI runner that held the actor for twenty to thirty-five
+/// seconds, and the tests waiting on it with a wall-clock deadline ran out of
+/// time without ever being given a turn. A bare `open` is also all an empty
+/// file needs: Foundation's writers go through a temporary file and a rename.
+private func fill(_ directory: URL, count: Int, name: @escaping @Sendable (Int) -> String) async throws {
+    try await Task.detached {
+        for index in 0..<count {
+            let path = directory.path + "/" + name(index)
+            let descriptor = open(path, O_CREAT | O_WRONLY | O_CLOEXEC, 0o644)
+            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            close(descriptor)
+        }
+    }.value
+}
+
 /// Renaming, creating, and deleting in the file tree touch the user's real
 /// files, and every rejection they make is a message rather than a crash — so
 /// "it refused, and said why" is the behavior, and it was previously only
@@ -323,9 +342,7 @@ struct FileTreeModelTests {
         let count = 40_000
         let (tree, model) = try makeWorkerTree(["small.txt", "big/"], wait: 0.01)
         let big = tree.url.appendingPathComponent("big", isDirectory: true)
-        for index in 0..<count {
-            FileManager.default.createFile(atPath: big.appendingPathComponent("file-\(index).txt").path, contents: nil)
-        }
+        try await fill(big, count: count) { "file-\($0).txt" }
         #expect(model.items.map(\.name) == ["big", "small.txt"])
 
         let start = Date()
@@ -352,7 +369,8 @@ struct FileTreeModelTests {
 
     /// A root still being read says so, rather than look like an empty folder.
     @Test func aRootStillBeingReadIsLoading() async throws {
-        let tree = try FixtureTree((0..<20_000).map { "file-\($0)" })
+        let tree = try FixtureTree([])
+        try await fill(tree.url, count: 20_000) { "file-\($0)" }
         temporary.urls.append(tree.url)
         let model = FileTreeModel(reportFailure: { _, _ in }, localListingWait: 0)
         model.sync(root: tree.url.path)
