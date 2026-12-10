@@ -318,6 +318,11 @@ extension TerminalPane {
             gtk_widget_set_visible(preeditLabel, 1)
             var natural: Int32 = 0
             gtk_widget_measure(preeditLabel, GTK_ORIENTATION_HORIZONTAL, -1, nil, &natural, nil, nil)
+            // GTK counts a widget's margins in its measure, and the margins
+            // are how the last call placed it. Left in, every other call saw
+            // a composition as wide as the pane and threw it — and the
+            // candidate window — to the left edge and back.
+            natural -= gtk_widget_get_margin_start(preeditLabel) + gtk_widget_get_margin_end(preeditLabel)
             let padding = geometry.padding.x
             let viewWidth = geometry.viewSize.width
             let usableWidth = max(viewWidth - padding * 2, metrics.cellWidth)

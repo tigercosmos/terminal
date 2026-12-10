@@ -923,6 +923,11 @@ final class PaneSteps: TerminalPaneDelegate {
                "the composition sits at the anchor cell (\(anchor.line),\(anchor.column)): \(short.map { "\($0)" } ?? "hidden")")
         expect(pane.automationCursorLocation?.minX == cell.x && pane.automationCursorLocation?.minY == cell.y,
                "the input method is told the composition's place for its candidate window")
+        // Placed again with nothing changed — every frame does this — the
+        // composition and the candidate window stay where they are.
+        let again = pane.automationCompose("にほんご")
+        expect(again == short && pane.automationCursorLocation?.minX == cell.x,
+               "placing the same composition again leaves it in place: \(again.map { "\($0)" } ?? "hidden")")
         let long = pane.automationCompose(String(repeating: "長い入力", count: 40))
         let usable = geometry.viewSize.width - geometry.padding.x * 2
         expect(long.map { $0.minX == geometry.padding.x && $0.width == usable } == true,

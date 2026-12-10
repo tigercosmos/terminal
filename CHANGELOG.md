@@ -36,6 +36,10 @@ the original feature bullet instead of adding separate entries for them.
   longer the shell's Meta key. Focus Pane takes
   Ctrl+Alt+arrows, which GNOME uses to switch workspaces until you free
   them in its keyboard settings
+- On Linux, an input method's candidate window stays beside the cursor
+  while you type Chinese or Japanese. It used to jump to the pane's left
+  edge and back on every key, taking the text being typed with it, until
+  Enter committed it
 
 ## [0.12.0]
 
